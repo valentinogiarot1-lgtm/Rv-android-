@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#05070c">
+<title>SK Vision Cast</title>
+<style>
+:root{--acc:#5ee0ff;--ok:#3dff9a;--warn:#ffd23f;--ink:#f4f7ff;--glass:rgba(16,22,34,.85)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;background:radial-gradient(120% 80% at 50% 0%,#12324a 0%,#05070c 60%);color:var(--ink);font:16px/1.45 Roboto,Inter,system-ui,sans-serif;display:grid;place-items:center;padding:20px}
+.card{width:min(900px,100%);display:grid;gap:16px}
+.head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+h1{font-size:38px;line-height:1.05;margin:0;letter-spacing:-.02em}
+h1 span{color:var(--acc)}
+.badge{background:rgba(94,224,255,.15);border:1px solid rgba(94,224,255,.35);color:var(--acc);padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tab{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:10px 18px;font:700 15px inherit;cursor:pointer}
+.tab.sel{background:var(--acc);color:#001018;border-color:var(--acc)}
+.box{background:var(--glass);border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:18px;display:grid;gap:14px}
+.code{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.code b{font-size:64px;letter-spacing:.16em;font-variant-numeric:tabular-nums;color:var(--acc);line-height:1}
+.code small{color:#aab4cc;max-width:400px;font-size:15px}
+ol{margin:0;padding-left:20px;color:#cdd5ea;font-size:15px}
+ol li{margin:4px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button,a.btn{font:700 16px inherit;min-height:48px;padding:0 22px;border-radius:999px;border:0;background:var(--acc);color:#001018;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button.ghost,a.btn.ghost{background:rgba(255,255,255,.1);color:var(--ink);border:1px solid rgba(255,255,255,.2)}
+button.danger{background:#ff4f6c;color:#fff}
+select,input{font:600 15px inherit;min-height:48px;padding:0 14px;border-radius:14px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.45);color:var(--ink);outline:none}
+input#rxCode{width:170px;letter-spacing:.2em;font-size:20px;text-align:center}
+video{width:100%;aspect-ratio:16/9;background:#000;border-radius:16px;border:1px solid rgba(255,255,255,.16);object-fit:contain}
+.stats{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:#9eb0cf}
+.stats b{color:var(--ink)}
+#st{font-weight:700;color:#9fe9ff;font-size:15px}
+.note{color:#8f9ab3;font-size:13px;margin:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="head">
+    <h1>SK Vision <span>Cast</span></h1>
+    <div class="badge" id="fpsBadge">60 FPS · H.264 Low-Lag</div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab sel" id="tabSend">Transmitir pantalla (PC / Mac / PS5 / PS4)</button>
+    <button class="tab" id="tabRecv">Recibir stream (Teléfono)</button>
+    <a class="btn ghost" href="index.html">← Volver a SK Vision</a>
+  </div>
+
+  <!-- MODO EMISOR -->
+  <div class="box" id="sendBox">
+    <div class="code">
+      <b id="code">····</b>
+      <small>En tu teléfono dentro de <b>SK Vision → Cast</b> (o en la pestaña Recibir), ingresá este código de 4 dígitos y tocá <b>Conectar</b>.</small>
+    </div>
+    <ol>
+      <li>Abrí <b>PS Remote Play</b> (PS5 o PS4) o el juego/app que quieras transmitir.</li>
+      <li>Elegí el perfil de rendimiento (recomendado <b>720p · 60 FPS</b> para teléfonos de 4 GB de RAM).</li>
+      <li>Tocá <b>Iniciar cast</b> y elegí la ventana de PS Remote Play o pantalla completa con audio del sistema.</li>
+    </ol>
+    <div class="row">
+      <select id="preset" aria-label="Perfil de transmisión">
+        <option value="720-60" selected>720p · 60 FPS (Recomendado 4 GB RAM)</option>
+        <option value="720-120">720p · 120 FPS (Experimental)</option>
+        <option value="1080-60">1080p · 60 FPS (Wi-Fi 5 GHz)</option>
+        <option value="540-60">540p · 60 FPS (Ultra liviano)</option>
+      </select>
+      <select id="bitrate" aria-label="Bitrate máximo">
+        <option value="4000000">4 Mbps (Liviano)</option>
+        <option value="8000000" selected>8 Mbps (Balanceado)</option>
+        <option value="14000000">14 Mbps (Alta calidad)</option>
+      </select>
+    </div>
+    <div class="row">
+      <button id="go">Iniciar cast</button>
+      <button id="stop" class="danger" hidden>Detener</button>
+      <button id="newCode" class="ghost">Nuevo código</button>
+      <span id="st">Generando código…</span>
+    </div>
+    <video id="pv" autoplay muted playsinline></video>
+    <div class="stats">
+      <span>Estado: <b id="sState">Listo</b></span>
+      <span>Resolución: <b id="sRes">—</b></span>
+      <span>FPS enviados: <b id="sFps">—</b></span>
+      <span>Clientes: <b id="sCli">0</b></span>
+    </div>
+  </div>
+
+  <!-- MODO RECEPTOR -->
+  <div class="box" id="recvBox" hidden>
+    <div class="row">
+      <input id="rxCode" type="tel" maxlength="4" placeholder="0000" inputmode="numeric" autocomplete="off">
+      <button id="rxGo">Conectar</button>
+      <button id="rxSnd" class="ghost">🔊 Activar audio</button>
+      <button id="rxFs" class="ghost">⛶ Pantalla completa</button>
+      <button id="rxStop" class="danger" hidden>Desconectar</button>
+    </div>
+    <span id="rxSt" style="font-weight:700;color:#9fe9ff">Ingresá el código de 4 dígitos de la PC/Mac emisora.</span>
+    <video id="rxV" autoplay playsinline muted></video>
+    <div class="stats">
+      <span>FPS recibidos: <b id="rxFps">—</b></span>
+      <span>Resolución: <b id="rxRes">—</b></span>
+      <span>Latencia: <b>Modo baja latencia (Jitter 0)</b></span>
+    </div>
+  </div>
+
+  <p class="note">El video viaja directo por tu red Wi-Fi mediante WebRTC (H.264 con decodificación por hardware en Android). PeerJS solo se usa para emparejar los dos dispositivos con el código de 4 dígitos.</p>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const st = t => { $('#st').textContent = t; $('#sState').textContent = t; };
+  const rxSt = t => { $('#rxSt').textContent = t; };
+
+  /* ?ph=host:port opcional para servidor PeerJS local */
+  const PH = (() => {
+    const h = new URLSearchParams(location.search).get('ph');
+    if (!h) return {};
+    const [host, port] = h.split(':');
+    return {host, port: +port, path: '/', secure: false};
+  })();
+
+  const ICE = {iceServers: [{urls: 'stun:stun.l.google.com:19302'}, {urls: 'stun:stun1.l.google.com:19302'}]};
+
+  /* ---------- Tabs ---------- */
+  const setTab = mode => {
+    const send = mode === 'send';
+    $('#tabSend').classList.toggle('sel', send);
+    $('#tabRecv').classList.toggle('sel', !send);
+    $('#sendBox').hidden = !send;
+    $('#recvBox').hidden = send;
+  };
+  $('#tabSend').onclick = () => setTab('send');
+  $('#tabRecv').onclick = () => setTab('recv');
+  if (new URLSearchParams(location.search).get('mode') === 'recv') setTab('recv');
+
+  /* ---------- SDP / Low-lag H.264 ---------- */
+  function preferH264(sdp) {
+    const lines = sdp.split('\r\n');
+    const mi = lines.findIndex(l => l.startsWith('m=video'));
+    if (mi < 0) return sdp;
+    const h264 = lines
+      .filter(l => /^a=rtpmap:\d+ H264\//.test(l))
+      .map(l => l.match(/^a=rtpmap:(\d+)/)[1]);
+    if (!h264.length) return sdp;
+    const parts = lines[mi].split(' ');
+    const head = parts.slice(0, 3);
+    const pts = parts.slice(3);
+    lines[mi] = [...head, ...h264.filter(p => pts.includes(p)), ...pts.filter(p => !h264.includes(p))].join(' ');
+    return lines.join('\r\n');
+  }
+
+  function getPreset() {
+    const v = $('#preset').value;
+    if (v === '720-120') return {w: 1280, h: 720, fps: 120};
+    if (v === '1080-60') return {w: 1920, h: 1080, fps: 60};
+    if (v === '540-60') return {w: 960, h: 540, fps: 60};
+    return {w: 1280, h: 720, fps: 60};
+  }
+
+  function tuneSender(call) {
+    const pc = call.peerConnection;
+    if (!pc) return;
+    const pset = getPreset();
+    const maxBitrate = parseInt($('#bitrate').value, 10) || 8000000;
+    for (const snd of pc.getSenders()) {
+      if (!snd.track || snd.track.kind !== 'video') continue;
+      const p = snd.getParameters();
+      p.encodings = p.encodings && p.encodings.length ? p.encodings : [{}];
+      p.encodings[0].maxBitrate = maxBitrate;
+      p.encodings[0].maxFramerate = pset.fps;
+      p.degradationPreference = 'maintain-framerate';
+      snd.setParameters(p).catch(() => {});
+    }
+  }
+
+  /* ---------- Emisor ---------- */
+  let stream = null, peer = null;
+  const waiting = [], calls = [];
+
+  function makePeer() {
+    if (peer) { try { peer.destroy(); } catch {} }
+    const code = String(Math.floor(1000 + Math.random() * 9000));
+    peer = new Peer('skvision-cast-' + code, {...PH, config: ICE});
+    peer.on('open', () => {
+      $('#code').textContent = code;
+      st(stream ? 'Transmitiendo. Esperando teléfono…' : 'Listo. Tocá Iniciar cast');
+    });
+    peer.on('error', e => {
+      if (e.type === 'unavailable-id') makePeer();
+      else st('Error de conexión: ' + e.type);
+    });
+    peer.on('connection', conn => {
+      conn.on('data', d => {
+        if (!d || !d.hello) return;
+        if (stream) callPhone(d.hello);
+        else { waiting.push(d.hello); st('Teléfono conectado. Tocá Iniciar cast'); }
+      });
+    });
+  }
+
+  function callPhone(id) {
+    const c = peer.call(id, stream, {sdpTransform: preferH264});
+    calls.push(c);
+    $('#sCli').textContent = calls.length;
+    setTimeout(() => tuneSender(c), 1200);
+    setTimeout(() => tuneSender(c), 4000);
+    st('Transmitiendo al teléfono 🎮');
+    c.on('close', () => {
+      const idx = calls.indexOf(c);
+      if (idx >= 0) calls.splice(idx, 1);
+      $('#sCli').textContent = calls.length;
+      st(calls.length ? 'Transmitiendo al teléfono 🎮' : 'Teléfono desconectado. Puede reconectar con el mismo código');
+    });
+  }
+
+  function updateBadge() {
+    const p = getPreset();
+    $('#fpsBadge').textContent = `${p.fps} FPS · H.264 Low-Lag`;
+  }
+  $('#preset').onchange = () => {
+    updateBadge();
+    calls.forEach(tuneSender);
+  };
+  $('#bitrate').onchange = () => calls.forEach(tuneSender);
+
+  $('#go').onclick = async () => {
+    const p = getPreset();
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: {frameRate: {ideal: p.fps, max: p.fps}, width: {ideal: p.w}, height: {ideal: p.h}},
+        audio: true
+      });
+      const vt = stream.getVideoTracks()[0];
+      try { vt.contentHint = 'motion'; } catch {}
+      const s = vt.getSettings ? vt.getSettings() : {};
+      $('#sRes').textContent = (s.width && s.height) ? `${s.width}×${s.height}` : `${p.w}×${p.h}`;
+      $('#sFps').textContent = s.frameRate ? `${Math.round(s.frameRate)} fps` : `${p.fps} fps`;
+      vt.addEventListener('ended', stopSend);
+    } catch {
+      return st('Se canceló o bloqueó la captura de pantalla.');
+    }
+    $('#pv').srcObject = stream;
+    $('#go').hidden = true;
+    $('#stop').hidden = false;
+    st(stream.getAudioTracks().length ? 'Transmitiendo con audio. Esperando teléfono…' : 'Transmitiendo sin audio. Esperando teléfono…');
+    while (waiting.length) callPhone(waiting.shift());
+  };
+
+  function stopSend() {
+    calls.forEach(c => { try { c.close(); } catch {} });
+    calls.length = 0;
+    $('#sCli').textContent = '0';
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    $('#pv').srcObject = null;
+    $('#go').hidden = false;
+    $('#stop').hidden = true;
+    $('#sRes').textContent = '—';
+    $('#sFps').textContent = '—';
+    st('Detenido. Tocá Iniciar cast para volver a transmitir.');
+  }
+  $('#stop').onclick = stopSend;
+  $('#newCode').onclick = makePeer;
+  updateBadge();
+  makePeer();
+
+  /* ---------- Receptor (para usar cast.html directo en el teléfono o APK) ---------- */
+  let rxPeer = null, rxCall = null, rxFrames = 0, rxLastT = performance.now();
+  function countRxFps() {
+    rxFrames++;
+    const now = performance.now();
+    if (now - rxLastT >= 1000) {
+      $('#rxFps').textContent = `${rxFrames} fps`;
+      rxFrames = 0;
+      rxLastT = now;
+      const v = $('#rxV');
+      if (v.videoWidth) $('#rxRes').textContent = `${v.videoWidth}×${v.videoHeight}`;
+    }
+    if (rxV.srcObject && rxV.requestVideoFrameCallback) rxV.requestVideoFrameCallback(countRxFps);
+  }
+  const rxV = $('#rxV');
+
+  function stopRecv() {
+    if (rxCall) { try { rxCall.close(); } catch {} rxCall = null; }
+    if (rxPeer) { try { rxPeer.destroy(); } catch {} rxPeer = null; }
+    rxV.srcObject = null;
+    $('#rxStop').hidden = true;
+    $('#rxFps').textContent = '—';
+    $('#rxRes').textContent = '—';
+    rxSt('Desconectado.');
+  }
+
+  $('#rxGo').onclick = () => {
+    const code = $('#rxCode').value.trim();
+    if (!/^\d{4}$/.test(code)) return rxSt('Ingresá un código válido de 4 dígitos.');
+    if (rxPeer) { try { rxPeer.destroy(); } catch {} }
+    rxSt('Conectando con ' + code + '…');
+    rxPeer = new Peer({...PH, config: ICE});
+    rxPeer.on('open', id => {
+      const c = rxPeer.connect('skvision-cast-' + code, {reliable: true});
+      c.on('open', () => {
+        c.send({hello: id});
+        rxSt('Conectado al emisor. Esperando video…');
+      });
+    });
+    rxPeer.on('call', call => {
+      rxCall = call;
+      call.answer();
+      call.on('stream', s => {
+        const lowLag = () => {
+          try {
+            for (const r of call.peerConnection.getReceivers()) {
+              if ('jitterBufferTarget' in r) r.jitterBufferTarget = 0;
+              if ('playoutDelayHint' in r) r.playoutDelayHint = 0;
+            }
+          } catch {}
+        };
+        lowLag();
+        setTimeout(lowLag, 1500);
+        rxV.srcObject = s;
+        rxV.play().catch(() => {});
+        if (rxV.requestVideoFrameCallback) rxV.requestVideoFrameCallback(countRxFps);
+        $('#rxStop').hidden = false;
+        rxSt('En vivo 🎮 Tocá 🔊 Activar audio si no escuchás sonido.');
+      });
+      call.on('close', () => { rxSt('Stream finalizado.'); $('#rxStop').hidden = true; });
+    });
+    rxPeer.on('error', e => rxSt(e.type === 'peer-unavailable' ? 'No se encontró emisor con ese código.' : 'Error: ' + e.type));
+  };
+
+  $('#rxSnd').onclick = () => {
+    if (!rxV.srcObject) return rxSt('Conectá primero al emisor.');
+    rxV.muted = false;
+    rxV.volume = 1;
+    rxV.play().catch(() => {});
+    $('#rxSnd').textContent = '🔊 Audio activo';
+  };
+  $('#rxFs').onclick = () => {
+    if (rxV.requestFullscreen) rxV.requestFullscreen().catch(() => {});
+    else if (rxV.webkitEnterFullscreen) rxV.webkitEnterFullscreen();
+  };
+  $('#rxStop').onclick = stopRecv;
+
+  // Auto-conectar si llega ?code=1234
+  const autoCode = new URLSearchParams(location.search).get('code');
+  if (autoCode && /^\d{4}$/.test(autoCode)) {
+    setTab('recv');
+    $('#rxCode').value = autoCode;
+    setTimeout(() => $('#rxGo').click(), 600);
+  }
+})();
+</script>
+</body>
+</html>
