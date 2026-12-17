@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<title>SK Vision</title>
+<style>
+:root{--acc:#5ee0ff;--acc2:#ff4f9a;--ok:#3dff9a;--glass:rgba(14,18,28,.82);--ink:#f4f7ff;--bd:rgba(255,255,255,.15)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);font:15px/1.4 Roboto,Inter,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+#cam,#env,#gl,#fx,#hands{position:fixed;inset:0;width:100%;height:100%}
+#cam{object-fit:cover;transition:opacity .35s}
+#env{display:none}
+#gl,#fx,#hands{pointer-events:none}
+#gl{z-index:3}#fx{z-index:4}#hands{z-index:5}
+#world{position:fixed;inset:0;z-index:2;contain:layout style}
+#world>div{pointer-events:none}
+
+/* Panels: lightweight GPU-friendly styling for 4 GB RAM / 60-120 FPS */
+.panel{pointer-events:auto;touch-action:none;background:var(--glass);border:1px solid var(--bd);border-radius:22px;padding:12px;color:var(--ink);outline:2px solid transparent;outline-offset:3px;will-change:transform;contain:style}
+.panel.aim{outline-color:rgba(94,224,255,.5)}
+.panel.held{outline-color:var(--acc)}
+.panel[hidden]{display:none}
+.scr{border-radius:14px;overflow:hidden;background:#000;aspect-ratio:16/9;transform:translateZ(0)}
+.scr iframe,.scr canvas{width:100%;height:100%;border:0;display:block;background:#000}
+.grab{height:28px;display:flex;align-items:center;justify-content:center}
+.grab::after{content:"";width:120px;height:6px;border-radius:6px;background:rgba(255,255,255,.38)}
+.held .grab::after{background:var(--acc)}
+
+/* Buttons & inputs */
+button,.btn{font:600 15px/1 inherit;color:var(--ink);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:999px;min-height:44px;padding:0 16px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:transform .08s,background .1s}
+button.hover,.btn.hover{background:rgba(94,224,255,.28);border-color:var(--acc)}
+button.flash,.btn.flash{transform:scale(.94);background:var(--acc);color:#001018}
+button.sel{border-color:var(--acc);color:var(--acc);background:rgba(94,224,255,.14)}
+button.pri{background:var(--acc);color:#001018;border:0}
+button.danger{background:rgba(255,79,108,.22);border-color:#ff4f6c;color:#ffd0d8}
+.bar,.wbar,.wlinks,.row{display:flex;gap:7px;flex-wrap:wrap;justify-content:center;align-items:center}
+.wbar{margin-bottom:8px;justify-content:flex-start}
+.wlinks{margin-top:8px}
+.wbox{position:relative;height:470px;border-radius:14px;overflow:hidden;background:#0f131c}
+.wbox iframe{position:relative;z-index:1;width:100%;height:100%;border:0;display:block;background:#fff}
+.wtip{position:absolute;inset:auto 14px 14px;z-index:0;color:#9fb0cf;font-size:13px;text-align:center}
+input,textarea,select{font:15px inherit;color:var(--ink);background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.2);border-radius:12px;padding:0 12px;min-height:44px;outline:none;min-width:0}
+input.grow{flex:1}
+
+/* Side Dock (Iniciar / Cast / Control / Apps / Menú) */
+#dock{pointer-events:auto;position:fixed;right:10px;top:50%;transform:translateY(-50%);z-index:7;display:grid;gap:8px;padding:8px;background:rgba(10,14,22,.72);border:1px solid var(--bd);border-radius:24px}
+.dk{width:64px;height:64px;min-height:0;padding:4px;border-radius:18px;flex-direction:column;gap:3px;font-size:10px;font-weight:700;background:rgba(255,255,255,.08)}
+.dk i{font-style:normal;font-size:22px;line-height:1}
+.dk.active{background:rgba(94,224,255,.25);border-color:var(--acc);color:var(--acc)}
+
+/* HUD */
+#hud{position:fixed;inset:0;z-index:6;pointer-events:none;padding:max(10px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+#chip{display:inline-flex;gap:8px;align-items:center;background:rgba(0,0,0,.58);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:6px 12px;font-size:12px;color:#dfe6f5}
+#chip i{width:8px;height:8px;border-radius:50%;background:#ff5d6c;display:inline-block}
+#chip i.ok{background:var(--ok)}
+.hudb{pointer-events:auto;position:absolute;bottom:max(14px,env(safe-area-inset-bottom));background:var(--glass);min-height:52px;width:54px;padding:0;font-size:20px}
+#toast{position:absolute;left:50%;top:56px;transform:translateX(-50%);background:rgba(0,0,0,.84);border:1px solid rgba(255,255,255,.14);padding:8px 16px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .2s;width:max-content;max-width:86vw;text-align:center}
+
+/* Sheets: App Drawer & Menu */
+.sheet{pointer-events:auto;position:absolute;left:12px;right:84px;bottom:max(16px,env(safe-area-inset-bottom));background:rgba(12,16,26,.94);border:1px solid var(--bd);border-radius:22px;padding:14px;display:grid;gap:10px;max-width:620px;margin:auto;max-height:78vh;overflow:auto}
+.sheet[hidden],.tbar[hidden],#ring[hidden],#shot[hidden]{display:none}
+.sheet h3{margin:4px 0 0;font-size:13px;color:#9fb0cf;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.appGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
+.aTile{min-height:74px;padding:8px 4px;border-radius:16px;flex-direction:column;gap:4px;font-size:11px;font-weight:600;border:1px solid rgba(255,255,255,.16);text-align:center}
+.aTile i{font-style:normal;font-size:24px;line-height:1}
+
+/* Ring launcher (open palm) */
+#ring{position:absolute;left:0;top:0;width:0;height:0;pointer-events:auto;will-change:transform}
+.app{position:absolute;width:54px;height:54px;margin:-27px 0 0 -27px;min-height:0;padding:0;border-radius:50%;font-size:22px;border:2px solid rgba(255,255,255,.32);color:#fff}
+.app span{display:none;position:absolute;top:58px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:700;white-space:nowrap;background:rgba(0,0,0,.78);padding:2px 7px;border-radius:6px}
+.app.hover{transform:scale(1.18);border-color:#fff;z-index:2}
+.app.hover span{display:block}
+.rclose{width:46px;height:46px;margin:-23px 0 0 -23px;font-size:18px}
+
+/* Toolbars */
+.tbar{pointer-events:auto;position:absolute;left:12px;right:84px;top:max(50px,calc(env(safe-area-inset-top) + 40px));display:flex;gap:7px;flex-wrap:wrap;justify-content:center;background:var(--glass);border-radius:18px;padding:8px;max-width:520px;margin:auto}
+#flatBar{top:auto;bottom:max(18px,env(safe-area-inset-bottom))}
+.sw{width:42px;min-height:42px;padding:0;border:2px solid rgba(255,255,255,.3)}
+.sw.sel{border-color:#fff}
+#score{font:700 18px/42px inherit;padding:0 8px}
+
+/* Specific compact panels */
+.info h2{margin:2px 4px 8px;font-size:20px}
+.info p{margin:0 4px 6px;font-size:14px;color:#cdd5ea}
+.info b{color:var(--acc)}
+.clk{display:grid;gap:2px;padding:4px 8px}
+.clk b{font-size:56px;line-height:1;font-weight:700;letter-spacing:-.03em}
+.clk span{font-size:16px;color:#cdd5ea}
+.wx{display:grid;gap:5px;padding:4px 6px}
+.wxTop{display:flex;align-items:center;justify-content:space-between}
+.wxTop b{font-size:54px;line-height:1;font-weight:700}
+.wxTop span{font-size:46px;line-height:1}
+.sub{font-size:13px;color:#aab4cc}
+.hrs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:4px;text-align:center;font-size:12px}
+.hrs div{background:rgba(255,255,255,.07);border-radius:10px;padding:5px 0}
+.hrs i{display:block;font-style:normal;font-size:18px}
+.pctl{position:absolute;top:-54px;right:6px;display:flex;gap:8px}
+.pctl button{width:48px;min-height:48px;padding:0;font-size:24px;background:var(--glass)}
+
+/* Keyboard */
+.kout{min-height:48px;background:rgba(0,0,0,.45);border-radius:12px;padding:10px 14px;font-size:22px;margin-bottom:8px;display:flex;align-items:center;overflow:hidden;white-space:nowrap}
+.kcar{display:inline-block;width:2px;height:24px;background:var(--acc);margin-left:2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.krow{display:flex;gap:5px;justify-content:center;margin-bottom:5px}
+.key{min-width:52px;min-height:50px;padding:0;font-size:20px;border-radius:12px}
+.key.wide{min-width:210px;font-size:15px}
+
+/* Controller visualizer */
+.padGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+.stickBox{background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:10px;text-align:center}
+.stickDotWrap{position:relative;width:72px;height:72px;margin:6px auto;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.05)}
+.stickDot{position:absolute;width:16px;height:16px;border-radius:50%;background:var(--acc);left:50%;top:50%;transform:translate(-50%,-50%)}
+.btnChips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.bChip{padding:4px 9px;border-radius:8px;font-size:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12)}
+.bChip.on{background:var(--acc);color:#001018;font-weight:700}
+
+/* Calculator & Notes */
+.calcDisp{background:rgba(0,0,0,.55);border-radius:12px;padding:12px;font-size:28px;text-align:right;font-variant-numeric:tabular-nums;margin-bottom:8px;min-height:54px}
+.calcGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#noteTxt{width:100%;height:210px;padding:12px;resize:none;font:15px/1.45 inherit}
+
+/* Snapshot modal */
+#shot{pointer-events:auto;position:absolute;inset:0;background:rgba(0,0,0,.9);display:grid;place-content:center;gap:12px;padding:20px;text-align:center;z-index:20}
+#shot img{max-width:86vw;max-height:66vh;border-radius:16px;border:1px solid rgba(255,255,255,.3)}
+
+
+/* Non-blocking start pill when camera permission requires user tap */
+#startBanner{pointer-events:auto;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:11;background:rgba(10,14,22,.9);border:1px solid rgba(94,224,255,.45);border-radius:24px;padding:22px;width:min(380px,90vw);text-align:center;display:grid;gap:10px}
+#startBanner h1{margin:0;font-size:32px;letter-spacing:-.02em}
+#startBanner h1 span{color:var(--acc)}
+#startBanner p{margin:0;color:#b8c4db;font-size:14px}
+#startBanner[hidden]{display:none}
+
+/* === VR BOX Side-by-Side (SBS) Mode === */
+#vrWrap{position:fixed;inset:0;z-index:1;display:none;background:#000;overflow:hidden}
+body.vr #vrWrap{display:flex}
+body.vr #cam{opacity:0!important;pointer-events:none}
+.vrEye{position:relative;flex:1;height:100%;overflow:hidden;background:#000}
+.vrEye video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:center center}
+.vrEye canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#vrDiv{width:3px;height:100%;background:#000;flex:0 0 3px;z-index:8}
+.vrHud{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:rgba(0,0,0,.62);border:1px solid rgba(94,224,255,.45);border-radius:999px;padding:4px 10px;font-size:11px;color:#5ee0ff;white-space:nowrap;pointer-events:none;z-index:9}
+#vrBar{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:15;display:none;gap:6px;align-items:center;background:rgba(10,14,22,.88);border:1px solid rgba(94,224,255,.4);border-radius:999px;padding:6px 10px}
+body.vr #vrBar{display:flex}
+#vrBar button{min-height:36px;padding:0 12px;font-size:12px}
+#vrBar span{font-size:12px;color:#dfe6f5;padding:0 4px}
+body.vr #hud,body.vr #dock{opacity:.28}
+body.vr #hud:hover,body.vr #dock:hover{opacity:1}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="env"></canvas>
+<canvas id="gl"></canvas>
+<div id="world"></div>
+<canvas id="fx"></canvas>
+<canvas id="hands"></canvas>
+
+<!-- Modo VR BOX (pantalla dividida Side-by-Side para lentes VR) -->
+<div id="vrWrap">
+  <div class="vrEye" id="vrL">
+    <video id="camL" playsinline muted autoplay></video>
+    <canvas id="glL"></canvas>
+    <canvas id="hdL"></canvas>
+    <div class="vrHud" id="vrHudL">VR BOX · Izq</div>
+  </div>
+  <div id="vrDiv"></div>
+  <div class="vrEye" id="vrR">
+    <video id="camR" playsinline muted autoplay></video>
+    <canvas id="glR"></canvas>
+    <canvas id="hdR"></canvas>
+    <div class="vrHud" id="vrHudR">VR BOX · Der</div>
+  </div>
+</div>
+<div id="vrBar">
+  <button data-act="vrIpd" data-d="-6">IPD −</button>
+  <span id="vrIpdT">0px</span>
+  <button data-act="vrIpd" data-d="6">IPD +</button>
+  <button data-act="vrZoom" data-d="-0.08">Zoom −</button>
+  <span id="vrZoomT">100%</span>
+  <button data-act="vrZoom" data-d="0.08">Zoom +</button>
+  <button data-act="vrToggle" class="danger">Salir VR</button>
+</div>
+
+
+<!-- Dock lateral: mostrás la mano izquierda y elegís Iniciar (Vision) o Cast -->
+<div id="dock">
+  <button class="dk active" data-act="goVision" id="dkVision"><i>👁</i><span>Iniciar</span></button>
+  <button class="dk" data-act="psHere" id="dkCast"><i>📡</i><span>Cast</span></button>
+  <button class="dk" data-act="vrToggle" id="dkVr"><i>🥽</i><span>VR BOX</span></button>
+  <button class="dk" data-act="appsOpen" id="dkApps"><i>⊞</i><span>Apps</span></button>
+  <button class="dk" data-act="menu" id="dkMenu"><i>⚙</i><span>Menú</span></button>
+</div>
+
+<div id="hud">
+  <div id="chip"><i id="dot"></i><span id="chipT">Cámara 3D lista</span></div>
+
+  <div class="tbar" id="drawBar" hidden>
+    <button class="sw sel" data-act="col" data-c="#5ee0ff" style="background:#5ee0ff"></button>
+    <button class="sw" data-act="col" data-c="#ff4f9a" style="background:#ff4f9a"></button>
+    <button class="sw" data-act="col" data-c="#ffd23f" style="background:#ffd23f"></button>
+    <button class="sw" data-act="col" data-c="#7dff6a" style="background:#7dff6a"></button>
+    <button data-act="penMode" id="penB">✎ Libre</button>
+    <button data-act="undo">Deshacer</button>
+    <button data-act="clearDraw">Limpiar</button>
+    <button data-act="exitMode" class="pri">Listo</button>
+  </div>
+
+  <div class="tbar" id="flatBar" hidden>
+    <span style="font-weight:600;padding:0 6px">Modo táctil: usá la app adentro con el dedo</span>
+    <button data-act="flatOff" class="pri">Listo</button>
+  </div>
+
+  <div class="tbar" id="gameBar" hidden>
+    <span id="score">0 · 60s</span>
+    <button data-act="exitMode" class="danger">Salir</button>
+  </div>
+
+  <div id="toast"></div>
+  <div id="ring" hidden></div>
+
+  <!-- Drawer completo de aplicaciones -->
+  <div class="sheet" id="appsSheet" hidden>
+    <div class="row" style="justify-content:space-between">
+      <h3 style="margin:0">Todas las aplicaciones</h3>
+      <button data-act="appsClose">Cerrar</button>
+    </div>
+    <div class="appGrid" id="appGrid"></div>
+  </div>
+
+  <!-- Menú principal -->
+  <div class="sheet" id="menu" hidden>
+    <div class="row" style="justify-content:space-between">
+      <h3 style="margin:0">SK Vision · Ajustes y Rendimiento</h3>
+      <button data-act="close">Cerrar</button>
+    </div>
+
+    <h3>Rendimiento (4 GB RAM · 60 / 120 FPS)</h3>
+    <div class="row" style="justify-content:flex-start">
+      <button data-act="perf" data-m="eco" id="pEco" class="sel">Eco 60 FPS</button>
+      <button data-act="perf" data-m="bal" id="pBal">Fluido 60-90</button>
+      <button data-act="perf" data-m="max" id="pMax">Máx 120 FPS</button>
+      <button data-act="handsToggle" id="bHands">Manos: ON</button>
+    </div>
+
+    <h3>Cast (separado)</h3>
+    <div class="row" style="justify-content:flex-start">
+      <input id="castCode" class="grow" placeholder="Código 4 dígitos" inputmode="numeric" maxlength="4" autocomplete="off">
+      <button data-act="castGo" class="pri">Conectar</button>
+      <a class="btn" href="cast.html">Abrir cast.html ↗</a>
+    </div>
+
+    <h3>YouTube rápido</h3>
+    <div class="row" style="justify-content:flex-start">
+      <input id="url" class="grow" placeholder="Link de YouTube o búsqueda" autocomplete="off">
+      <button data-act="load" class="pri">Reproducir</button>
+    </div>
+
+    <h3>Navegador</h3>
+    <div class="row" style="justify-content:flex-start">
+      <input id="wurl" class="grow" placeholder="Sitio web o búsqueda" inputmode="url" autocomplete="off" autocapitalize="off">
+      <button data-act="wOpenUrl">Abrir</button>
+    </div>
+
+    <h3>Entorno y herramientas</h3>
+    <div class="row" style="justify-content:flex-start">
+      <button data-act="room" id="bRoom" class="sel">Cámara 3D</button>
+      <button data-act="space" id="bSpace">Espacio</button>
+      <button data-act="vrToggle" id="bVr">VR BOX (SBS)</button>
+      <button data-act="draw">Air Draw</button>
+      <button data-act="game">Pop Game</button>
+      <button data-act="obj">+ Objeto 3D</button>
+      <button data-act="clearObj">Limpiar 3D</button>
+      <button data-act="recenter">Traer todo acá</button>
+      <button data-act="skel">Ocultar huesos</button>
+      <button data-act="swapLR">Invertir izq/der</button>
+      <button data-act="resetLayout">Reset layout</button>
+    </div>
+
+    <h3>Dibujos</h3>
+    <div class="row" style="justify-content:flex-start">
+      <button data-act="clearDraw">Borrar dibujos</button>
+      <button data-act="keepDraw" id="bKeep">Guardar dibujos: Off</button>
+    </div>
+  </div>
+
+  <button id="shotBtn" class="hudb" data-act="snap" style="left:12px" title="Captura">📸</button>
+  <button id="sndBtn" class="hudb" data-act="sound" style="left:74px" title="Audio">🔊</button>
+
+  <div id="shot" hidden>
+    <img id="shotImg" alt="Captura SK Vision">
+    <p style="margin:0;color:#cdd5ea">Mantené presionada la imagen para guardarla</p>
+    <div class="row"><button id="shareB" class="pri">Compartir</button><button data-act="shotClose">Cerrar</button></div>
+  </div>
+</div>
+
+<!-- Banner inicial compacto (se oculta al tocar Iniciar o si el APK auto-inicia) -->
+<div id="startBanner">
+  <h1>SK <span>Vision</span></h1>
+  <p>Cámara 3D en vivo a 60–120 FPS. Seguimiento liviano con <b>1 mano (izquierda)</b>. Mostrale la mano al menú lateral para abrir <b>Vision</b> o <b>Cast</b>.</p>
+  <button id="go" class="pri" style="min-height:52px;font-size:17px">Activar Cámara 3D</button>
+  <button id="goNoCam" style="min-height:42px;font-size:13px">Entrar sin cámara (Espacio)</button>
+  <div id="st" style="font-size:13px;color:#9fe9ff;min-height:18px"></div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import {CSS3DRenderer, CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
+{
+const $ = s => document.querySelector(s);
+const cam = $('#cam'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
+const hx = hc.getContext('2d'), ex = env.getContext('2d'), fx = fxc.getContext('2d');
+let W = innerWidth, H = innerHeight;
+const UP = new THREE.Vector3(0, 1, 0);
+
+/* ---------- Perfil de rendimiento (4 GB RAM / 60-120 FPS) ---------- */
+let perfMode = 'eco'; // 'eco' (DPR 1, hands 20Hz), 'bal' (DPR 1.25, hands 30Hz), 'max' (DPR 1.5, hands 45Hz)
+let handInterval = 95; // adaptativo para no bloquear los 60-120 FPS
+let lastHandRun = 0;
+function getDpr() {
+  const native = devicePixelRatio || 1;
+  if (perfMode === 'eco') return 1;
+  if (perfMode === 'bal') return Math.min(native, 1.25);
+  return Math.min(native, 1.5);
+}
+let DPR = getDpr();
+
+/* ---------- Renderers ---------- */
+const camera = new THREE.PerspectiveCamera(66, W / H, 1, 20000);
+const scene = new THREE.Scene(), glScene = new THREE.Scene();
+const css = new CSS3DRenderer(); $('#world').appendChild(css.domElement);
+const gl = new THREE.WebGLRenderer({canvas: $('#gl'), alpha: true, antialias: false, powerPreference: 'high-performance'});
+gl.setPixelRatio(DPR); gl.setClearColor(0x000000, 0);
+glScene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.5));
+const sun = new THREE.DirectionalLight(0xffffff, 2.0); sun.position.set(800, 1600, 900); glScene.add(sun);
+
+function resize() {
+  W = innerWidth; H = innerHeight;
+  DPR = getDpr();
+  camera.aspect = W / H; camera.updateProjectionMatrix();
+  css.setSize(W, H);
+  gl.setPixelRatio(DPR); gl.setSize(W, H, false);
+  for (const c of [hc, env, fxc]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
+  for (const x of [hx, ex, fx]) x.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+addEventListener('resize', resize); resize();
+const focal = () => (H / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+
+/* ---------- Orientación / giroscopio ---------- */
+let ori = null, motionOK = false;
+const qT = new THREE.Quaternion(), qz = new THREE.Quaternion(), E = new THREE.Euler();
+const q1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), Z = new THREE.Vector3(0, 0, 1);
+addEventListener('deviceorientation', e => { if (e.alpha != null) ori = e; });
+function updCam() {
+  if (ori) {
+    const d = Math.PI / 180;
+    const so = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * d;
+    E.set(ori.beta * d, ori.alpha * d, -ori.gamma * d, 'YXZ');
+    qT.setFromEuler(E); qT.multiply(q1); qT.multiply(qz.setFromAxisAngle(Z, -so));
+    if (camera.quaternion.angleTo(qT) > 0.002) camera.quaternion.slerp(qT, 0.45);
+  }
+  camera.updateMatrixWorld();
+}
+const tv = new THREE.Vector3();
+function scrOf(v) { tv.copy(v).project(camera); return [(tv.x + 1) / 2 * W, (1 - tv.y) / 2 * H, tv.z]; }
+function rayDir(x, y) { return new THREE.Vector3(x / W * 2 - 1, -(y / H) * 2 + 1, 0.5).unproject(camera).sub(camera.position).normalize(); }
+function fwd() { return new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); }
+function flatFwd() { const f = fwd(); f.y *= 0.5; return f.normalize(); }
+
+/* ---------- Paneles flotantes 3D ---------- */
+const panels = [];
+function makePanel(html, w, cls, dist) {
+  const el = document.createElement('div');
+  el.className = 'panel ' + (cls || '');
+  el.style.width = w + 'px';
+  el.innerHTML = html;
+  const o = new CSS3DObject(el);
+  o.userData.dist = dist || 1550;
+  el._obj = o;
+  scene.add(o);
+  panels.push(o);
+  return o;
+}
+const q = (o, s) => o.element.querySelector(s);
+function place(o, dir, dist) { o.position.copy(dir).normalize().multiplyScalar(dist); o.lookAt(0, 0, 0); }
+function resizeP(o, k) { o.userData.dist = THREE.MathUtils.clamp(o.userData.dist * k, 420, 3000); place(o, o.position.clone(), o.userData.dist); }
+function front(o, yOff = 0, yaw = 0) {
+  o.element.hidden = false;
+  toggleMenu(false);
+  $('#appsSheet').hidden = true;
+  const d = fwd().applyAxisAngle(UP, yaw); d.y += yOff;
+  place(o, d.normalize(), o.userData.dist);
+}
+
+/* 1. YouTube mejorado (buscar, links, Shorts, música, gaming, en vivo) */
+const vid = makePanel(`
+  <div class="wbar">
+    <b style="font-size:18px;margin-right:auto;padding-left:4px">▶ YouTube</b>
+    <input class="ytQ grow" placeholder="Buscar video o pegar link…" autocomplete="off">
+    <button data-act="ytSearch" class="pri">Ir</button>
+    <button data-act="ytClose">✕</button>
+  </div>
+  <div class="scr"><iframe class="yt" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+  <div class="grab"></div>
+  <div class="bar">
+    <button data-act="back">−10s</button>
+    <button data-act="play" class="playB pri">Play</button>
+    <button data-act="fwd">+10s</button>
+    <button data-act="flat" data-p="vid">👆 Táctil</button>
+    <button data-act="mute" class="muteB">Audio</button>
+    <button data-act="closer">Grande</button>
+    <button data-act="farther">Chico</button>
+  </div>
+  <div class="wlinks">
+    <button data-act="ytCat" data-q="lofi hip hop live">Música</button>
+    <button data-act="ytCat" data-q="gameplay 60fps">Gaming</button>
+    <button data-act="ytCat" data-q="youtube shorts">Shorts</button>
+    <button data-act="ytCat" data-q="noticias argentina en vivo">En vivo</button>
+    <a class="btn" href="https://m.youtube.com" target="_blank" rel="noopener">Abrir YT ↗</a>
+  </div>`, 760, '', 1850);
+vid.element.hidden = true;
+
+/* 2. Instagram dedicado */
+const ig = makePanel(`
+  <div class="wbar">
+    <b style="font-size:18px;margin-right:auto;padding-left:4px">◎ Instagram</b>
+    <button data-act="flat" data-p="ig">👆 Táctil</button>
+    <a class="btn" href="https://www.instagram.com/" target="_blank" rel="noopener">Abrir app ↗</a>
+    <button data-act="igClose">✕</button>
+  </div>
+  <div class="wbox" style="height:500px;background:#0a0a0c">
+    <iframe class="igf" referrerpolicy="no-referrer" allow="autoplay; encrypted-media; camera; microphone"></iframe>
+    <div class="wtip">Si Instagram bloquea la vista embebida en el navegador, usá <b>Abrir app ↗</b> o el APK de Termux con WebView nativo.</div>
+  </div>
+  <div class="wlinks">
+    <button data-act="igGo" data-u="https://www.instagram.com/">Inicio</button>
+    <button data-act="igGo" data-u="https://www.instagram.com/reels/">Reels</button>
+    <button data-act="igGo" data-u="https://www.instagram.com/explore/">Explorar</button>
+    <button data-act="igGo" data-u="https://www.instagram.com/direct/inbox/">Mensajes</button>
+  </div>`, 620, 'igp', 1350);
+ig.element.hidden = true;
+
+/* 3. Cast separado (PC / Mac / Pantalla -> WebRTC H.264) */
+const ps = makePanel(`
+  <div class="wbar">
+    <b style="font-size:18px;margin-right:auto;padding-left:4px">📡 SK Cast (PC / Mac / Pantalla)</b>
+    <button data-act="psCode">Código</button>
+    <button data-act="psUnmute" class="psSnd">🔊 Audio</button>
+    <a class="btn" href="cast.html">cast.html ↗</a>
+    <button data-act="psClose">✕</button>
+  </div>
+  <div class="scr"><canvas class="castC" width="1280" height="720"></canvas></div>
+  <div class="bar" style="margin-top:8px">
+    <button data-act="gameMode" class="gmB">⚡ Pausar manos (120 FPS)</button>
+    <button data-act="closer">Grande</button>
+    <button data-act="farther">Chico</button>
+  </div>
+  <p class="sub psSt" style="margin:6px 4px 0">Abrí <b>cast.html</b> en la PC/Mac, tocá Iniciar cast y poné el código de 4 dígitos en Menú → Cast.</p>`, 920, 'psp', 1850);
+ps.element.hidden = true;
+
+
+/* 5. Navegador universal */
+const web = makePanel(`
+  <div class="wbar">
+    <button data-act="wBack">←</button><button data-act="wReload">↻</button>
+    <a class="btn wOpen" target="_blank" rel="noopener">Abrir externo ↗</a>
+    <button data-act="flat" data-p="web">👆 Táctil</button>
+    <button data-act="wClose">✕</button>
+  </div>
+  <div class="wbox"><iframe class="wf" referrerpolicy="no-referrer" allow="autoplay; encrypted-media"></iframe><div class="wtip">¿Página en blanco? Ese sitio bloquea iframes. Tocá "Abrir externo ↗".</div></div>
+  <div class="wlinks">
+    ${[['Wikipedia','https://es.m.wikipedia.org/wiki/Realidad_mixta'],['Google Maps','https://maps.google.com/maps?q=San+Luis,Argentina&output=embed'],['Reddit','https://www.reddit.com'],['Hacker News','https://news.ycombinator.com/'],['DuckDuckGo','https://duckduckgo.com/']]
+      .map(([n,u]) => `<button data-act="wGo" data-u="${u}">${n}</button>`).join('')}
+  </div>`, 720, 'webp', 1350);
+web.element.hidden = true;
+
+/* 6. Spotify */
+const PLAYLISTS = [['Top Global', '37i9dQZEVXbMDoHDwVN2tF'], ['Top Argentina', '37i9dQZEVXbMMy2roB9myp'], ['Top Hits', '37i9dQZF1DXcBWIGoYBM5M'], ['Lofi beats', '37i9dQZF1DWWQRwui0ExPn']];
+const sp = makePanel(`
+  <div class="wbar"><b style="font-size:18px;margin-right:auto;padding-left:4px">♫ Spotify</b><button data-act="flat" data-p="sp">👆 Táctil</button><button data-act="spClose">✕</button></div>
+  <div class="wbox" style="height:360px;background:#121212"><div class="spHost"></div></div>
+  <div class="bar" style="margin-top:8px"><button data-act="spBack">−15s</button><button data-act="spToggle" class="spPlay">Play</button><button data-act="spFwd">+15s</button></div>
+  <div class="wlinks">${PLAYLISTS.map(([n, id]) => `<button data-act="spList" data-id="${id}">${n}</button>`).join('')}</div>`, 680, 'spp', 1350);
+sp.element.hidden = true;
+
+/* 7. Mercados / Stocks */
+const SYMS = [['Bitcoin', 'BITSTAMP:BTCUSD'], ['Ethereum', 'BITSTAMP:ETHUSD'], ['Apple', 'NASDAQ:AAPL'], ['Nvidia', 'NASDAQ:NVDA'], ['Tesla', 'NASDAQ:TSLA'], ['Oro', 'TVC:GOLD']];
+const stocks = makePanel(`
+  <div class="wbar"><b class="stTitle" style="font-size:18px;margin-right:auto;padding-left:4px">📈 Mercados</b>
+    <button data-act="stOverview">Resumen</button><button data-act="stClose">✕</button></div>
+  <div class="wbox" style="height:420px;background:#131722"><iframe class="stf" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+  <div class="wlinks">${SYMS.map(([n, s]) => `<button data-act="stSym" data-s="${s}" data-n="${n}">${n}</button>`).join('')}</div>`, 720, 'stockp', 1350);
+stocks.element.hidden = true;
+
+/* 8. Teclado 3D */
+const KROWS = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+const kb = makePanel(`<div class="kout"><span class="ktext"></span><i class="kcar"></i></div>
+  ${KROWS.map(r => `<div class="krow">${[...r].map(c => `<button class="key" data-act="key" data-k="${c}">${c}</button>`).join('')}</div>`).join('')}
+  <div class="krow"><button class="key" data-act="key" data-k=".">.</button><button class="key" data-act="key" data-k="/">/</button><button class="key wide" data-act="key" data-k=" ">espacio</button><button class="key" data-act="key" data-k="-">-</button><button class="key" data-act="bksp">⌫</button></div>
+  <div class="krow"><button data-act="kClear">Limpiar</button><button data-act="kGo" class="pri">Web</button><button data-act="kYT">YouTube</button><button data-act="kStock">Stock</button><button data-act="kClose">✕</button></div>`, 700, 'kbp', 1350);
+kb.element.hidden = true;
+
+/* 9. Calculadora & Notas */
+const calc = makePanel(`
+  <div class="wbar"><b style="font-size:18px;margin-right:auto;padding-left:4px">🧮 Calculadora</b><button data-act="calcClose">✕</button></div>
+  <div class="calcDisp" id="calcDisp">0</div>
+  <div class="calcGrid">
+    ${['7','8','9','/','4','5','6','*','1','2','3','-','0','.','=','+','C','⌫'].map(k =>
+      `<button data-act="ck" data-k="${k}" ${k === '=' ? 'class="pri"' : ''}>${k}</button>`).join('')}
+  </div>`, 360, 'calcp', 1200);
+calc.element.hidden = true;
+
+const notes = makePanel(`
+  <div class="wbar"><b style="font-size:18px;margin-right:auto;padding-left:4px">📝 Notas</b><button data-act="noteSave" class="pri">Guardar</button><button data-act="noteClose">✕</button></div>
+  <textarea id="noteTxt" placeholder="Escribí tus notas rápidas acá…"></textarea>`, 420, 'notep', 1250);
+notes.element.hidden = true;
+try { $('#noteTxt').value = localStorage.getItem('skv-note') || ''; } catch {}
+
+/* 10. Info, Reloj, Clima */
+const info = makePanel(`
+  <h2>Controles</h2>
+  <p><b>Mostrá la mano</b> → apuntá al dock lateral para elegir <b>Iniciar</b> o <b>Cast</b></p>
+  <p><b>Pellizco</b> índice + pulgar → click o mover panel</p>
+  <p><b>Palma abierta</b> → anillo rápido de apps</p>
+  <p><b>1 mano (izquierda)</b> → seguimiento liviano con IA en 320×240</p>`, 360, 'info', 1450);
+
+const clock = makePanel(`<div class="clk"><b class="t">--:--</b><span class="d"></span></div>`, 300, 'clockp', 1450);
+const wx = makePanel(`<div class="wx"><div class="wxTop"><b class="wxT">--°</b><span class="wxI">⛅</span></div>
+  <div class="wxC" style="font-size:16px;font-weight:600">Cargando clima…</div><div class="sub wxL"></div><div class="hrs wxH"></div></div>`, 340, 'wxp', 1450);
+
+function tickClock() {
+  const d = new Date();
+  q(clock, '.t').textContent = d.toLocaleTimeString('es-AR', {hour: '2-digit', minute: '2-digit'});
+  q(clock, '.d').textContent = d.toLocaleDateString('es-AR', {weekday: 'long', day: 'numeric', month: 'short'});
+}
+tickClock(); setInterval(tickClock, 10000);
+
+function layout() {
+  const f = flatFwd();
+  place(info, f.clone().applyAxisAngle(UP, -1.05), info.userData.dist);
+  place(clock, f.clone().applyAxisAngle(UP, 0.72).add(new THREE.Vector3(0, .2, 0)), clock.userData.dist);
+  place(wx, f.clone().applyAxisAngle(UP, 0.72).add(new THREE.Vector3(0, -.2, 0)), wx.userData.dist);
+}
+
+/* ---------- Clima (Open-Meteo, San Luis default) ---------- */
+const WMO = c => c === 0 ? ['☀️', 'Despejado'] : c <= 2 ? ['⛅', 'Algo nublado'] : c === 3 ? ['☁️', 'Nublado'] : c <= 48 ? ['🌫️', 'Niebla'] :
+  c <= 67 ? ['🌧️', 'Lluvia'] : c <= 77 ? ['❄️', 'Nieve'] : ['⛈️', 'Tormenta'];
+async function loadWeather() {
+  let lat = -33.3017, lon = -66.3378, name = 'San Luis';
+  try {
+    const p = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, {timeout: 5000, maximumAge: 600000}));
+    lat = p.coords.latitude; lon = p.coords.longitude; name = '';
+  } catch {}
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=2&timezone=auto`);
+    const d = await r.json(), c = d.current, [ic, txt] = WMO(c.weather_code);
+    q(wx, '.wxT').textContent = Math.round(c.temperature_2m) + '°';
+    q(wx, '.wxI').textContent = ic;
+    q(wx, '.wxC').textContent = `${txt} · Máx ${Math.round(d.daily.temperature_2m_max[0])}° Mín ${Math.round(d.daily.temperature_2m_min[0])}°`;
+    const i0 = Math.max(0, d.hourly.time.findIndex(t => t >= c.time.slice(0, 13)));
+    q(wx, '.wxH').innerHTML = [1, 2, 3, 4, 5].map(k => {
+      const i = i0 + k, t = d.hourly.time[i]; if (!t) return '';
+      return `<div>${t.slice(11, 13)}h<i>${WMO(d.hourly.weather_code[i])[0]}</i>${Math.round(d.hourly.temperature_2m[i])}°</div>`;
+    }).join('');
+    q(wx, '.wxL').textContent = `${name || 'Tu ubicación'} · Hum ${c.relative_humidity_2m}% · Viento ${Math.round(c.wind_speed_10m)} km/h`;
+  } catch { q(wx, '.wxC').textContent = 'Sin conexión para clima'; }
+}
+
+/* ---------- YouTube API ---------- */
+let ytState = -1, ytTime = 0, muted = true, ytId = '';
+const yt = () => q(vid, '.yt');
+function ytCmd(func, args = []) { yt().contentWindow && yt().contentWindow.postMessage(JSON.stringify({event: 'command', func, args}), '*'); }
+function loadYT(id) {
+  ytId = id; const f = yt(); muted = true; ytState = -1; ytTime = 0;
+  const origin = location.origin && location.origin !== 'null' ? '&origin=' + encodeURIComponent(location.origin) : '';
+  f.onload = () => f.contentWindow.postMessage(JSON.stringify({event: 'listening', id: 1, channel: 'widget'}), '*');
+  f.src = `https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&rel=0&mute=1${origin}`;
+  syncBtns();
+}
+function loadYTSearch(query) {
+  const f = yt(); muted = true; ytState = -1;
+  f.src = `https://www.youtube.com/embed?listType=search&list=${encodeURIComponent(query)}&playsinline=1&rel=0`;
+  toast('Buscando en YouTube: ' + query);
+}
+function parseId(s) {
+  s = (s || '').trim();
+  const m = s.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);
+  return m ? m[1] : (/^[\w-]{11}$/.test(s) ? s : null);
+}
+function syncBtns() {
+  q(vid, '.playB').textContent = ytState === 1 ? 'Pausa' : 'Play';
+  q(vid, '.muteB').textContent = muted ? 'Audio' : 'Mute';
+}
+addEventListener('message', e => {
+  if (!/youtube/.test(e.origin)) return;
+  let d; try { d = JSON.parse(e.data); } catch { return; }
+  const i = d && d.info; if (!i || typeof i !== 'object') return;
+  if ('playerState' in i) ytState = i.playerState;
+  if ('currentTime' in i) ytTime = i.currentTime;
+  if ('muted' in i) muted = i.muted;
+  syncBtns();
+});
+
+/* ---------- Spotify ---------- */
+let spCtl = null, spPaused = true, spPos = 0, spQueued = null;
+function spInit() {
+  if (window._spLoading) return; window._spLoading = true;
+  window.onSpotifyIframeApiReady = api => {
+    api.createController(q(sp, '.spHost'), {uri: 'spotify:playlist:' + PLAYLISTS[0][1], width: '100%', height: '360'}, c => {
+      spCtl = c;
+      c.addListener('playback_update', e => { spPaused = e.data.isPaused; spPos = e.data.position / 1000; q(sp, '.spPlay').textContent = spPaused ? 'Play' : 'Pausa'; });
+      if (spQueued) { c.loadUri(spQueued); spQueued = null; }
+    });
+  };
+  const sc = document.createElement('script'); sc.src = 'https://open.spotify.com/embed/iframe-api/v1'; sc.async = true;
+  document.head.appendChild(sc);
+}
+
+/* ---------- Cast WebRTC (separado) ---------- */
+let castPeer = null;
+const castV = document.createElement('video');
+castV.playsInline = true; castV.muted = true; castV.autoplay = true;
+castV.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1';
+document.body.appendChild(castV);
+const castC = q(ps, '.castC'), castX = castC.getContext('2d');
+function paintCast() {
+  if (castV.readyState >= 2 && !ps.element.hidden) {
+    const vw = castV.videoWidth || 16, vh = castV.videoHeight || 9;
+    const k = Math.min(1280 / vw, 720 / vh), w = vw * k, h = vh * k;
+    castX.fillStyle = '#000'; castX.fillRect(0, 0, 1280, 720);
+    castX.drawImage(castV, (1280 - w) / 2, (720 - h) / 2, w, h);
+  }
+  if (castV.requestVideoFrameCallback) castV.requestVideoFrameCallback(paintCast);
+  else if (castV.srcObject) requestAnimationFrame(paintCast);
+}
+const psSt = t => { q(ps, '.psSt').textContent = t; };
+function loadScript(src) {
+  return new Promise((ok, no) => {
+    if (document.querySelector(`script[src="${src}"]`)) return ok();
+    const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc);
+  });
+}
+async function castConnect(code) {
+  if (!/^\d{4}$/.test(code)) return toast('Ingresá el código de 4 dígitos');
+  front(ps); psSt('Conectando con ' + code + '…');
+  try { await loadScript('https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'); } catch { return psSt('No se pudo cargar PeerJS. Revisá internet.'); }
+  if (castPeer) castPeer.destroy();
+  castPeer = new Peer({config: {iceServers: [{urls: 'stun:stun.l.google.com:19302'}]}});
+  castPeer.on('open', id => {
+    const c = castPeer.connect('skvision-cast-' + code, {reliable: true});
+    c.on('open', () => { c.send({hello: id}); psSt('Conectado. Esperando video del emisor…'); });
+  });
+  castPeer.on('call', call => {
+    call.answer();
+    call.on('stream', st => {
+      try {
+        for (const r of call.peerConnection.getReceivers()) {
+          if ('jitterBufferTarget' in r) r.jitterBufferTarget = 0;
+          if ('playoutDelayHint' in r) r.playoutDelayHint = 0;
+        }
+      } catch {}
+      const first = !castV.srcObject; castV.srcObject = st; castV.play().catch(() => {});
+      if (first) paintCast();
+      psSt('En vivo 🎮 Tocá 🔊 Audio para sonido');
+    });
+    call.on('close', () => psSt('Transmisión finalizada'));
+  });
+  castPeer.on('error', e => psSt(e.type === 'peer-unavailable' ? 'No se encontró emisor con ese código' : 'Error: ' + e.type));
+}
+function psSound() {
+  if (!castV.srcObject) return false;
+  castV.muted = false; castV.volume = 1; castV.play().catch(() => {});
+  q(ps, '.psSnd').textContent = '🔊 On';
+  return true;
+}
+
+/* ---------- Stocks ---------- */
+function stockChart(sym, name) {
+  q(stocks, '.stTitle').textContent = '📈 ' + (name || sym);
+  q(stocks, '.stf').src = 'https://s.tradingview.com/widgetembed/?symbol=' + encodeURIComponent(sym) + '&interval=D&theme=dark&style=1&locale=es&hidesidetoolbar=1&symboledit=1&saveimage=0&withdateranges=1';
+}
+function stockOverview() {
+  q(stocks, '.stTitle').textContent = '📈 Mercados';
+  const cfg = {colorTheme: 'dark', dateRange: '1D', showChart: true, locale: 'es', isTransparent: false, width: '100%', height: '100%',
+    tabs: [{title: 'Crypto', symbols: [{s: 'BITSTAMP:BTCUSD', d: 'Bitcoin'}, {s: 'BITSTAMP:ETHUSD', d: 'Ethereum'}]},
+           {title: 'Tech', symbols: [{s: 'NASDAQ:AAPL', d: 'Apple'}, {s: 'NASDAQ:NVDA', d: 'Nvidia'}, {s: 'NASDAQ:TSLA', d: 'Tesla'}]}]};
+  q(stocks, '.stf').src = 'https://s.tradingview.com/embed-widget/market-overview/?locale=es#' + encodeURIComponent(JSON.stringify(cfg));
+}
+
+/* ---------- Web helper ---------- */
+const webHist = [];
+function openWeb(u, push = true) {
+  if (!/^https?:\/\//i.test(u)) u = /\.[a-z]{2,}(\/|$)/i.test(u) && !/\s/.test(u) ? 'https://' + u : 'https://es.m.wikipedia.org/w/index.php?search=' + encodeURIComponent(u);
+  if (push) webHist.push(u);
+  q(web, '.wf').src = u; q(web, '.wOpen').href = u;
+  if (web.element.hidden) front(web);
+}
+
+/* ---------- Espacio ligero (420 estrellas para 4 GB RAM) ---------- */
+let world = 'room', showSkel = true;
+const stars = Array.from({length: 420}, () => ({v: new THREE.Vector3().randomDirection().multiplyScalar(8000), s: Math.random() * 1.6 + .4, a: Math.random() * .7 + .3}));
+function drawEnv() {
+  ex.fillStyle = '#04060d'; ex.fillRect(0, 0, W, H);
+  ex.fillStyle = '#fff';
+  for (const s of stars) {
+    const [x, y, z] = scrOf(s.v);
+    if (z > 1 || x < -4 || x > W + 4 || y < -4 || y > H + 4) continue;
+    ex.globalAlpha = s.a; ex.fillRect(x, y, s.s, s.s);
+  }
+  ex.globalAlpha = 1;
+}
+function setWorld(m) {
+  world = m; cam.style.opacity = m === 'room' ? 1 : 0; env.style.display = m === 'space' ? 'block' : 'none';
+  $('#bRoom').classList.toggle('sel', m === 'room'); $('#bSpace').classList.toggle('sel', m === 'space');
+}
+
+/* ---------- Objetos 3D ---------- */
+const objects = [];
+const std = (color, o = {}) => new THREE.MeshStandardMaterial({color, roughness: .35, metalness: .2, ...o});
+const MAKERS = [
+  ['Planeta', () => {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(95, 28, 20), std(0x3d7cff, {roughness: .6})));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(130, 190, 40), std(0xffc46b, {side: THREE.DoubleSide, transparent: true, opacity: .75}));
+    ring.rotation.x = -1.2; g.add(ring); return g;
+  }],
+  ['Cristal', () => new THREE.Group().add(new THREE.Mesh(new THREE.IcosahedronGeometry(105, 0), std(0x5ee0ff, {flatShading: true, metalness: .3, roughness: .15})))],
+  ['Nudo', () => new THREE.Group().add(new THREE.Mesh(new THREE.TorusKnotGeometry(80, 22, 96, 16), std(0xff4fd8, {metalness: .6, roughness: .25})))]
+];
+let nextObj = 0;
+function addObject(kind) {
+  const k = kind === undefined ? nextObj++ % MAKERS.length : kind, [name, make] = MAKERS[k];
+  const g = make(); g.userData.isRoot = true; g.userData.spin = true; g.userData.kind = k;
+  const dir = fwd().applyAxisAngle(UP, ((objects.length % 3) - 1) * .18);
+  g.position.copy(dir.normalize()).multiplyScalar(860); g.scale.setScalar(.72);
+  glScene.add(g); objects.push(g);
+  toast(name + ' agregado');
+}
+const ray = new THREE.Raycaster();
+function objAt(x, y) {
+  if (!objects.length) return null;
+  ray.setFromCamera(new THREE.Vector2(x / W * 2 - 1, -(y / H) * 2 + 1), camera);
+  const h = ray.intersectObjects(objects, true)[0]; if (!h) return null;
+  let o = h.object; while (o && !o.userData.isRoot) o = o.parent; return o;
+}
+
+/* ---------- Air Draw & Pop Game ---------- */
+let mode = 'ui', penColor = '#5ee0ff', penLine = false, stroke = null, keepDraw = false;
+const strokes = [], balloons = [], parts = [];
+let game = null;
+function setMode(m) {
+  if (mode === 'game' && m !== 'game') endGame();
+  mode = m; $('#drawBar').hidden = m !== 'draw'; $('#gameBar').hidden = m !== 'game';
+  toggleMenu(false); $('#appsSheet').hidden = true;
+}
+function startGame() { setMode('game'); balloons.forEach(b => glScene.remove(b)); balloons.length = 0; game = {t: 60, score: 0, spawn: 0, f: flatFwd()}; toast('¡Explotá los globos con tu dedo!'); }
+function endGame() { if (!game) return; toast('Fin del juego: ' + game.score + ' globos'); balloons.forEach(b => glScene.remove(b)); balloons.length = 0; game = null; }
+function onPanel(o, x, y) {
+  const d = rayDir(x, y), n = new THREE.Vector3(0, 0, 1).applyQuaternion(o.quaternion), den = n.dot(d);
+  if (Math.abs(den) < 1e-4) return null;
+  const hit = d.multiplyScalar(n.dot(o.position) / den), loc = o.worldToLocal(hit); loc.z = 3; return loc;
+}
+const strokeWorld = (s, v) => s.panel ? s.panel.localToWorld(v.clone()) : v;
+function penPoint(x, y, size) { return rayDir(x, y).multiplyScalar(THREE.MathUtils.clamp(110000 / Math.max(size, 40), 450, 1700)); }
+function updGame(dt, tips) {
+  if (!game) return;
+  game.t -= dt; game.spawn -= dt;
+  if (game.spawn <= 0) {
+    const g = new THREE.Group(), col = new THREE.Color().setHSL(Math.random(), .85, .58);
+    const b = new THREE.Mesh(new THREE.SphereGeometry(58, 16, 12), std(col, {roughness: .25})); b.scale.y = 1.15; g.add(b);
+    const dir = game.f.clone().applyAxisAngle(UP, (Math.random() - .5) * 2.0); dir.y += Math.random() * .3 - .25;
+    g.position.copy(dir.normalize()).multiplyScalar(900 + Math.random() * 450);
+    g.userData = {vy: 45 + Math.random() * 45, life: 0, col: '#' + col.getHexString()};
+    glScene.add(g); balloons.push(g);
+    game.spawn = Math.max(.45, .95 - (60 - game.t) * .008);
+  }
+  const fl = focal();
+  for (let i = balloons.length - 1; i >= 0; i--) {
+    const b = balloons[i], u = b.userData; u.life += dt; b.position.y += u.vy * dt;
+    if (u.life > 10) { glScene.remove(b); balloons.splice(i, 1); continue; }
+    const [x, y, z] = scrOf(b.position); if (z > 1) continue;
+    const depth = -tv.copy(b.position).applyMatrix4(camera.matrixWorldInverse).z;
+    const r = 68 * fl / depth;
+    if (tips.some(p => Math.hypot(p[0] - x, p[1] - y) < r * 1.15)) {
+      game.score++; glScene.remove(b); balloons.splice(i, 1);
+      for (let k = 0; k < 10; k++) { const a = Math.random() * 7, s = 120 + Math.random() * 220; parts.push({x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, l: .5, c: u.col}); }
+    }
+  }
+  $('#score').textContent = `${game.score} · ${Math.ceil(game.t)}s`;
+  if (game.t <= 0) setMode('ui');
+}
+function drawFx(dt) {
+  fx.clearRect(0, 0, W, H);
+  if (strokes.length) {
+    fx.lineCap = fx.lineJoin = 'round';
+    for (const s of strokes) {
+      if (s.pts.length < 2 || (s.panel && s.panel.element.hidden)) continue;
+      fx.strokeStyle = s.c; fx.lineWidth = 6; fx.beginPath();
+      let pen = false;
+      for (const v of s.pts) {
+        const [x, y, z] = scrOf(strokeWorld(s, v));
+        if (z > 1) { pen = false; continue; }
+        pen ? fx.lineTo(x, y) : fx.moveTo(x, y); pen = true;
+      }
+      fx.stroke();
+    }
+  }
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.l -= dt; if (p.l <= 0) { parts.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 500 * dt;
+    fx.globalAlpha = p.l / .5; fx.fillStyle = p.c; fx.beginPath(); fx.arc(p.x, p.y, 5, 0, 7); fx.fill();
+  }
+  fx.globalAlpha = 1;
+}
+
+/* ---------- Librería extendida de Apps (20+ apps) ---------- */
+const APPS = [
+  ['YouTube', '▶', '#e62117', 'ytHere'],
+  ['Instagram', '◎', '#d62976', 'igHere'],
+  ['Cast', '📡', '#2f5bd3', 'psHere'],
+  ['Navegador', '🌐', '#2b6cb0', 'webHere'],
+  ['Spotify', '♫', '#1db954', 'spotify'],
+  ['TikTok', '♪', '#111111', 'ext', 'https://www.tiktok.com'],
+  ['Twitch', '👾', '#9146ff', 'ext', 'https://m.twitch.tv'],
+  ['Kick', 'K', '#2fd41e', 'ext', 'https://kick.com'],
+  ['Netflix', 'N', '#e50914', 'ext', 'https://www.netflix.com'],
+  ['Discord', '💬', '#5865f2', 'ext', 'https://discord.com/app'],
+  ['WhatsApp', '✆', '#25d366', 'ext', 'https://web.whatsapp.com'],
+  ['Telegram', '✈', '#229ed9', 'ext', 'https://web.telegram.org'],
+  ['X', '𝕏', '#222222', 'ext', 'https://x.com'],
+  ['Reddit', '👽', '#ff4500', 'webUrl', 'https://www.reddit.com'],
+  ['Maps', '📍', '#34a853', 'maps'],
+  ['Mercados', '📈', '#0f9d58', 'stHere'],
+  ['Calculadora', '🧮', '#4b5563', 'calcHere'],
+  ['Notas', '📝', '#d97706', 'noteHere'],
+  ['Teclado', '⌨', '#6c7385', 'kb'],
+  ['Dibujar', '✎', '#ff4f9a', 'draw'],
+  ['Pop Game', '🎈', '#ffb020', 'game'],
+  ['Objeto 3D', '🧊', '#14b8d6', 'obj'],
+  ['Espacio', '✦', '#6b4cff', 'worldT']
+];
+
+$('#appGrid').innerHTML = APPS.map(([n, ic, c, a, u]) =>
+  `<button class="aTile" data-act="${a}" ${u ? `data-u="${u}"` : ''} style="background:${c}"><i>${ic}</i><span>${n}</span></button>`
+).join('');
+
+const ringEl = $('#ring');
+const RING_APPS = APPS.slice(0, 12);
+ringEl.innerHTML = RING_APPS.map(([n, ic, c, a, u], i) => {
+  const ang = -Math.PI / 2 + i * Math.PI * 2 / RING_APPS.length, R = 132;
+  return `<button class="app" data-act="${a}" ${u ? `data-u="${u}"` : ''} style="left:${(Math.cos(ang) * R).toFixed(1)}px;top:${(Math.sin(ang) * R).toFixed(1)}px;background:${c}">${ic}<span>${n}</span></button>`;
+}).join('') + `<button class="app rclose" data-act="ringClose" style="left:0;top:0;background:rgba(0,0,0,.65)">✕<span>Cerrar</span></button>`;
+
+let ringOn = false, ringKeep = 0, ringX = 0, ringY = 0;
+function showRing(x, y) { ringOn = true; ringKeep = 3.5; ringEl.hidden = false; ringAt(x, y, 1); }
+function hideRing() { ringOn = false; ringEl.hidden = true; }
+function ringAt(x, y, k = .35) {
+  const R = 165; x = Math.min(Math.max(x, R), W - R); y = Math.min(Math.max(y, R + 36), H - R - 20);
+  ringX += (x - ringX) * k; ringY += (y - ringY) * k; ringEl.style.transform = `translate(${ringX}px,${ringY}px)`;
+}
+
+
+/* ---------- Modo VR BOX Side-by-Side (2 ojos calibrables) ---------- */
+let vrMode = false, vrIpd = 0, vrZoom = 1.0;
+const camL = $('#camL'), camR = $('#camR');
+const glL = $('#glL'), glR = $('#glR'), hdL = $('#hdL'), hdR = $('#hdR');
+const glLx = glL.getContext('2d'), glRx = glR.getContext('2d');
+const hdLx = hdL.getContext('2d'), hdRx = hdR.getContext('2d');
+
+function applyVrCalib() {
+  const half = vrIpd / 2;
+  camL.style.transform = `translateX(${half}px) scale(${vrZoom})`;
+  camR.style.transform = `translateX(${-half}px) scale(${vrZoom})`;
+  $('#vrIpdT').textContent = vrIpd + 'px';
+  $('#vrZoomT').textContent = Math.round(vrZoom * 100) + '%';
+  try { localStorage.setItem('skv-vr-ipd', vrIpd); localStorage.setItem('skv-vr-zoom', vrZoom); } catch {}
+}
+try {
+  const savedIpd = parseInt(localStorage.getItem('skv-vr-ipd'), 10);
+  const savedZoom = parseFloat(localStorage.getItem('skv-vr-zoom'));
+  if (!isNaN(savedIpd)) vrIpd = savedIpd;
+  if (!isNaN(savedZoom)) vrZoom = THREE.MathUtils.clamp(savedZoom, 0.7, 1.5);
+} catch {}
+
+function syncVrCanvases() {
+  const ew = Math.max(1, Math.floor(W / 2)), eh = H;
+  for (const c of [glL, glR, hdL, hdR]) {
+    if (c.width !== ew || c.height !== eh) { c.width = ew; c.height = eh; }
+  }
+}
+
+function toggleVr(force) {
+  vrMode = force === undefined ? !vrMode : !!force;
+  document.body.classList.toggle('vr', vrMode);
+  $('#dkVr')?.classList.toggle('active', vrMode);
+  $('#bVr')?.classList.toggle('sel', vrMode);
+  if (vrMode) {
+    if (cam.srcObject) {
+      if (camL.srcObject !== cam.srcObject) { camL.srcObject = cam.srcObject; camL.play().catch(() => {}); }
+      if (camR.srcObject !== cam.srcObject) { camR.srcObject = cam.srcObject; camR.play().catch(() => {}); }
+    }
+    syncVrCanvases();
+    applyVrCalib();
+    toggleMenu(false);
+    $('#appsSheet').hidden = true;
+    toast('Modo VR BOX activo · Ajustá IPD y Zoom para tus lentes');
+  } else {
+    toast('Modo normal');
+  }
+}
+
+function drawVrEyes(fps, hTxt) {
+  if (!vrMode) return;
+  syncVrCanvases();
+  const ew = glL.width, eh = glL.height;
+  // Copiar objetos 3D (gl) y dibujos (fx) a cada ojo
+  glLx.clearRect(0, 0, ew, eh); glRx.clearRect(0, 0, ew, eh);
+  if (objects.length || balloons.length) {
+    glLx.drawImage($('#gl'), 0, 0, ew, eh);
+    glRx.drawImage($('#gl'), 0, 0, ew, eh);
+  }
+  if (strokes.length || parts.length) {
+    glLx.drawImage(fxc, 0, 0, ew, eh);
+    glRx.drawImage(fxc, 0, 0, ew, eh);
+  }
+  // Copiar esqueleto de mano izquierda y cursor a ambos ojos
+  hdLx.clearRect(0, 0, ew, eh); hdRx.clearRect(0, 0, ew, eh);
+  if (!handsPaused) {
+    hdLx.drawImage(hc, 0, 0, ew, eh);
+    hdRx.drawImage(hc, 0, 0, ew, eh);
+  }
+  const hudStr = `${hTxt} · ${fps} FPS`;
+  $('#vrHudL').textContent = hudStr;
+  $('#vrHudR').textContent = hudStr;
+}
+
+/* ---------- Acciones ---------- */
+const menu = $('#menu');
+function toggleMenu(v) { menu.hidden = v === undefined ? !menu.hidden : !v; if (!menu.hidden) $('#appsSheet').hidden = true; }
+let toastT;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => el.style.opacity = 0, 2200); }
+let kText = '', calcExpr = '';
+const kShow = () => { q(kb, '.ktext').textContent = kText; };
+const NAMED = {vid, ig, ps, web, sp, stocks, kb, calc, notes, info, clock, wx};
+
+function setActiveDock(id) {
+  document.querySelectorAll('.dk').forEach(b => b.classList.toggle('active', b.id === id));
+}
+
+const acts = {
+  vrToggle: () => toggleVr(),
+  vrIpd: e => { vrIpd = THREE.MathUtils.clamp(vrIpd + parseInt(e.dataset.d, 10), -120, 120); applyVrCalib(); },
+  vrZoom: e => { vrZoom = THREE.MathUtils.clamp(vrZoom + parseFloat(e.dataset.d), 0.7, 1.5); applyVrCalib(); },
+  goVision: () => {
+    setActiveDock('dkVision');
+    if (vid.element.hidden) front(vid);
+    toast('SK Vision iniciado · Abrí Apps o mostrale la mano al costado');
+  },
+  appsOpen: () => { setActiveDock('dkApps'); $('#appsSheet').hidden = !$('#appsSheet').hidden; menu.hidden = true; },
+  appsClose: () => { $('#appsSheet').hidden = true; },
+  menu: () => { setActiveDock('dkMenu'); toggleMenu(); },
+  close: () => toggleMenu(false),
+  perf: e => {
+    perfMode = e.dataset.m;
+    ['pEco', 'pBal', 'pMax'].forEach(id => $('#' + id).classList.toggle('sel', $('#' + id) === e));
+    handInterval = perfMode === 'eco' ? 95 : perfMode === 'bal' ? 65 : 42;
+    resize();
+    toast(perfMode === 'eco' ? 'Eco 60 FPS (ideal 4 GB RAM)' : perfMode === 'bal' ? 'Fluido 60-90 FPS' : 'Máximo hasta 120 FPS');
+  },
+  handsToggle: e => { handsPaused = !handsPaused; if (handsPaused) res = null; e.textContent = handsPaused ? 'Manos: OFF' : 'Manos: ON'; },
+  ytHere: () => { setActiveDock('dkVision'); if (!yt().src) loadYT('aqz-KE-bpKQ'); front(vid); },
+  ytClose: () => { vid.element.hidden = true; },
+  ytSearch: () => {
+    const v = q(vid, '.ytQ').value.trim(); if (!v) return toast('Escribí una búsqueda o pegá un link');
+    const id = parseId(v);
+    if (id) loadYT(id); else loadYTSearch(v);
+  },
+  ytCat: e => loadYTSearch(e.dataset.q),
+  play: () => ytCmd(ytState === 1 ? 'pauseVideo' : 'playVideo'),
+  back: () => ytCmd('seekTo', [Math.max(0, ytTime - 10), true]),
+  fwd: () => ytCmd('seekTo', [ytTime + 10, true]),
+  mute: () => { ytCmd(muted ? 'unMute' : 'mute'); muted = !muted; syncBtns(); },
+  load: () => {
+    const v = $('#url').value.trim(); if (!v) return toast('Pegá un link o buscá un video');
+    const id = parseId(v); if (id) loadYT(id); else loadYTSearch(v);
+    front(vid);
+  },
+  igHere: () => { const f = q(ig, '.igf'); if (!f.src) f.src = 'https://www.instagram.com/'; front(ig); },
+  igGo: e => { q(ig, '.igf').src = e.dataset.u; },
+  igClose: () => { ig.element.hidden = true; },
+  psHere: () => { setActiveDock('dkCast'); front(ps); if (!castV.srcObject) toast('Abrí cast.html en la PC/Mac e ingresá el código en Menú'); },
+  psCode: () => { toggleMenu(true); $('#castCode').focus(); },
+  castGo: () => castConnect($('#castCode').value.trim()),
+  psUnmute: () => { if (!psSound()) toast('Conectate primero al emisor'); },
+  psClose: () => { ps.element.hidden = true; },
+  webHere: () => { if (!webHist.length) openWeb('https://es.m.wikipedia.org/wiki/Realidad_mixta'); front(web); },
+  webUrl: e => openWeb(e.dataset.u),
+  wGo: e => openWeb(e.dataset.u),
+  wOpenUrl: () => { const v = $('#wurl').value.trim(); if (v) openWeb(v); toggleMenu(false); },
+  wBack: () => { if (webHist.length > 1) { webHist.pop(); openWeb(webHist[webHist.length - 1], false); } },
+  wReload: () => { const f = q(web, '.wf'); if (f.src) f.src = f.src; },
+  wClose: () => { web.element.hidden = true; },
+  spotify: () => { spInit(); front(sp); },
+  spToggle: () => spCtl ? spCtl.togglePlay() : toast('Cargando Spotify…'),
+  spBack: () => spCtl && spCtl.seek(Math.max(0, spPos - 15)),
+  spFwd: () => spCtl && spCtl.seek(spPos + 15),
+  spList: e => { const u = 'spotify:playlist:' + e.dataset.id; spCtl ? spCtl.loadUri(u) : (spQueued = u); },
+  spClose: () => { sp.element.hidden = true; if (spCtl && !spPaused) spCtl.pause(); },
+  stHere: () => { if (!q(stocks, '.stf').src) stockOverview(); front(stocks); },
+  stSym: e => stockChart(e.dataset.s, e.dataset.n),
+  stOverview: () => stockOverview(),
+  stClose: () => { stocks.element.hidden = true; },
+  maps: () => openWeb('https://maps.google.com/maps?q=San+Luis,Argentina&output=embed'),
+  calcHere: () => front(calc),
+  calcClose: () => { calc.element.hidden = true; },
+  ck: e => {
+    const k = e.dataset.k;
+    if (k === 'C') calcExpr = '';
+    else if (k === '⌫') calcExpr = calcExpr.slice(0, -1);
+    else if (k === '=') {
+      try { calcExpr = String(Function('"use strict";return (' + (calcExpr.replace(/[^0-9+\-*/.()]/g, '') || '0') + ')')()); }
+      catch { calcExpr = 'Error'; }
+    } else calcExpr = (calcExpr === 'Error' ? '' : calcExpr) + k;
+    $('#calcDisp').textContent = calcExpr || '0';
+  },
+  noteHere: () => front(notes),
+  noteSave: () => { try { localStorage.setItem('skv-note', $('#noteTxt').value); toast('Nota guardada'); } catch {} },
+  noteClose: () => { notes.element.hidden = true; },
+  kb: () => front(kb, -.1),
+  key: e => { kText += e.dataset.k; kShow(); }, bksp: () => { kText = kText.slice(0, -1); kShow(); },
+  kClear: () => { kText = ''; kShow(); }, kClose: () => { kb.element.hidden = true; },
+  kGo: () => { if (kText.trim()) openWeb(kText.trim()); },
+  kYT: () => { const id = parseId(kText); if (id) loadYT(id); else if (kText.trim()) loadYTSearch(kText.trim()); front(vid); },
+  kStock: () => { const t = kText.trim().toUpperCase(); if (t) { stockChart(t, t); front(stocks); } },
+  ext: e => { const w = window.open(e.dataset.u, '_blank'); if (!w) toast('Abrí la app con el dedo'); },
+  closer: () => resizeP(vid, 0.84), farther: () => resizeP(vid, 1.18),
+  pBig: e => resizeP(e.closest('.panel')._obj, 0.85), pSmall: e => resizeP(e.closest('.panel')._obj, 1.18),
+  room: () => setWorld('room'), space: () => setWorld('space'),
+  worldT: () => setWorld(world === 'room' ? 'space' : 'room'),
+  draw: () => { setMode('draw'); toast('Pellizcá y mové para dibujar en 3D'); },
+  game: () => startGame(),
+  obj: () => { addObject(); toggleMenu(false); $('#appsSheet').hidden = true; },
+  clearObj: () => { objects.forEach(o => glScene.remove(o)); objects.length = 0; },
+  col: e => { penColor = e.dataset.c; document.querySelectorAll('.sw').forEach(b => b.classList.toggle('sel', b === e)); },
+  penMode: e => { penLine = !penLine; e.textContent = penLine ? '／ Línea' : '✎ Libre'; },
+  undo: () => strokes.pop(), clearDraw: () => { strokes.length = 0; toast('Dibujos borrados'); },
+  keepDraw: e => { keepDraw = !keepDraw; e.textContent = 'Guardar dibujos: ' + (keepDraw ? 'On' : 'Off'); },
+  exitMode: () => setMode('ui'),
+  ringClose: () => hideRing(),
+  recenter: () => { layout(); if (!vid.element.hidden) front(vid); toast('Todo centrado frente a vos'); },
+  skel: e => { showSkel = !showSkel; e.textContent = showSkel ? 'Ocultar huesos' : 'Mostrar huesos'; },
+  swapLR: () => { swapLR = !swapLR; toast('Manos izq/der invertidas'); },
+  resetLayout: () => { layout(); toast('Layout restablecido'); },
+  gameMode: e => {
+    handsPaused = !handsPaused; if (handsPaused) res = null;
+    e.textContent = handsPaused ? '⚡ Manos pausadas (120 FPS)' : '⚡ Pausar manos (120 FPS)';
+    $('#bHands').textContent = handsPaused ? 'Manos: OFF' : 'Manos: ON';
+  },
+  flat: e => { const o = NAMED[e.dataset.p]; if (o) flatOn(o); },
+  flatOff: () => flatOff(),
+  snap: () => snapshot(), shotClose: () => { $('#shot').hidden = true; },
+  sound: () => { if (!ps.element.hidden && psSound()) return toast('Audio Cast activado'); ytCmd('unMute'); muted = false; syncBtns(); toast('Audio activado'); }
+};
+
+function run(b) {
+  b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 150);
+  const inRing = !!b.closest('#ring');
+  const f = acts[b.dataset.act]; f && f(b);
+  if (inRing) hideRing();
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) run(b); });
+
+/* Agregar +/- en paneles secundarios */
+for (const o of panels) {
+  if (![vid, clock, wx].includes(o)) {
+    o.element.insertAdjacentHTML('beforeend', '<div class="pctl"><button data-act="pSmall">−</button><button data-act="pBig">+</button></div>');
+  }
+}
+
+/* ---------- Drag con dedo o pellizco ---------- */
+function inQuad(x, y, qd) {
+  let s = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = qd[i], b = qd[(i + 1) % 4], c = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+    if (c) { if (!s) s = Math.sign(c); else if (Math.sign(c) !== s) return false; }
+  }
+  return true;
+}
+function panelAt(x, y) {
+  let best = null;
+  for (const o of panels) {
+    const el = o.element; if (el.hidden) continue;
+    const w = el.offsetWidth / 2 + 24, h = el.offsetHeight / 2 + 24; if (!w || !h) continue;
+    const qd = [[-w, h], [w, h], [w, -h], [-w, -h]].map(([a, b]) => scrOf(o.localToWorld(new THREE.Vector3(a, b, 0))));
+    if (qd.some(p => p[2] > 1 || !isFinite(p[0]))) continue;
+    if (inQuad(x, y, qd)) { const c = scrOf(o.position), d = Math.hypot(c[0] - x, c[1] - y); if (!best || d < best.d) best = {o, d}; }
+  }
+  return best && best.o;
+}
+let drag = null, touchDrag = false;
+function startDrag(kind, o, x, y) {
+  if (kind === 'panel') { const c = scrOf(o.position); drag = {kind, o, ox: c[0] - x, oy: c[1] - y}; o.element.classList.add('held'); }
+  else { drag = {kind, o, x0: x, y0: y, ry: o.rotation.y, rx: o.rotation.x}; o.userData.spin = false; }
+}
+function endDrag() {
+  if (!drag) return;
+  if (drag.kind === 'panel') drag.o.element.classList.remove('held');
+  else setTimeout(((o) => () => o.userData.spin = true)(drag.o), 2500);
+  drag = null;
+}
+function dragTo(x, y) {
+  if (drag.kind === 'panel') place(drag.o, rayDir(x + drag.ox, y + drag.oy), drag.o.userData.dist);
+  else { drag.o.rotation.y = drag.ry + (x - drag.x0) * .012; drag.o.rotation.x = drag.rx + (y - drag.y0) * .012; }
+}
+document.addEventListener('pointerdown', e => {
+  if (e.target.closest('[data-act],input,textarea,iframe,#menu,#appsSheet,#dock,.tbar,#startBanner')) return;
+  const p = e.target.closest('.panel');
+  if (p) startDrag('panel', p._obj, e.clientX, e.clientY);
+  else { const o = objAt(e.clientX, e.clientY); if (!o) return; startDrag('obj', o, e.clientX, e.clientY); }
+  touchDrag = true;
+});
+document.addEventListener('pointermove', e => { if (drag && touchDrag) dragTo(e.clientX, e.clientY); });
+document.addEventListener('pointerup', () => { if (touchDrag) { endDrag(); touchDrag = false; } });
+
+/* ---------- Touch Flat Mode ---------- */
+let flatO = null, flatSaved = null;
+function flatOn(o) {
+  if (flatO) flatOff();
+  flatO = o; o.element.hidden = false; hideRing(); toggleMenu(false); $('#appsSheet').hidden = true;
+  const camEl = css.domElement.firstChild.firstChild, el = o.element;
+  flatSaved = {camT: camEl.style.transform, camS: camEl.style.transformStyle, elT: el.style.transform};
+  camEl.style.transform = 'none'; camEl.style.transformStyle = 'flat';
+  for (const p of panels) if (p !== o) p.element.style.visibility = 'hidden';
+  $('#gl').style.visibility = 'hidden';
+  const w = el.offsetWidth, h = el.offsetHeight, k = Math.min((W - 88) * .96 / w, (H - 120) / h);
+  el.style.transform = `translate(${(W - 72) / 2 - w / 2}px, ${H / 2 - h / 2}px) scale(${k})`;
+  $('#flatBar').hidden = false;
+}
+function flatOff() {
+  if (!flatO) return;
+  const camEl = css.domElement.firstChild.firstChild, el = flatO.element;
+  camEl.style.transform = flatSaved.camT; camEl.style.transformStyle = flatSaved.camS || 'preserve-3d'; el.style.transform = flatSaved.elT;
+  for (const p of panels) p.element.style.visibility = '';
+  $('#gl').style.visibility = '';
+  flatO.position.x += .01;
+  flatO = null; $('#flatBar').hidden = true;
+}
+
+/* ---------- Snapshot ---------- */
+function snapshot() {
+  const c = document.createElement('canvas'); c.width = W * DPR; c.height = H * DPR;
+  const x = c.getContext('2d'); x.scale(DPR, DPR);
+  if (world === 'room' && cam.videoWidth) {
+    const vw = cam.videoWidth, vh = cam.videoHeight, s = Math.max(W / vw, H / vh);
+    x.drawImage(cam, (W - vw * s) / 2, (H - vh * s) / 2, vw * s, vh * s);
+  } else x.drawImage(env, 0, 0, W, H);
+  gl.render(glScene, camera); x.drawImage($('#gl'), 0, 0, W, H);
+  x.drawImage(fxc, 0, 0, W, H); x.drawImage(hc, 0, 0, W, H);
+  const url = c.toDataURL('image/jpeg', .85);
+  $('#shotImg').src = url; $('#shot').hidden = false;
+  $('#shareB').onclick = async () => {
+    try {
+      const blob = await (await fetch(url)).blob(), f = new File([blob], 'sk-vision.jpg', {type: 'image/jpeg'});
+      if (navigator.canShare && navigator.canShare({files: [f]})) await navigator.share({files: [f], title: 'SK Vision'});
+    } catch {}
+  };
+}
+
+
+/* ---------- Hand tracking (desacoplado para 60-120 FPS) ---------- */
+let hl = null, res = null, lastT = -1, handsPaused = false, swapLR = false, sides = '';
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function toScr(p) {
+  const vw = cam.videoWidth, vh = cam.videoHeight, s = Math.max(W / vw, H / vh);
+  return [p.x * vw * s + (W - vw * s) / 2, p.y * vh * s + (H - vh * s) / 2];
+}
+// Canvas oculto 320x240 solo para la IA de manos (hasta 12x menos píxeles que 1280x720)
+const aiC = document.createElement('canvas'); aiC.width = 320; aiC.height = 240;
+const aiX = aiC.getContext('2d', {willReadFrequently: false});
+let lastInferMs = 0, nextHandAt = 0;
+
+async function loadHands(st) {
+  const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const {FilesetResolver, HandLandmarker} = await import(base + '/vision_bundle.mjs');
+  const files = await FilesetResolver.forVisionTasks(base + '/wasm');
+  const opts = d => ({baseOptions: {modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: d},
+    runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .55, minTrackingConfidence: .5, minPresenceConfidence: .5});
+  try { hl = await HandLandmarker.createFromOptions(files, opts('GPU')); }
+  catch { st('Usando CPU (modo liviano 320×240)…'); hl = await HandLandmarker.createFromOptions(files, opts('CPU')); }
+}
+function track(now) {
+  if (handsPaused || !hl || cam.readyState < 2 || cam.currentTime === lastT || now < nextHandAt) return;
+  lastT = cam.currentTime; lastHandRun = now;
+  const t0 = performance.now();
+  try {
+    aiX.drawImage(cam, 0, 0, 320, 240);
+    res = hl.detectForVideo(aiC, now);
+  } catch {}
+  lastInferMs = performance.now() - t0;
+  // Throttle adaptativo: nunca satura el hilo de dibujo aunque la IA tarde
+  nextHandAt = now + Math.max(handInterval, lastInferMs * 1.35);
+}
+
+const cur = {x: 0, y: 0, on: false};
+let pinching = false, hoverEl = null, pend = null, palmT = 0, palmPos = null, dwellEl = null, dwellT = 0, dwellDone = null;
+function pick(x, y) {
+  const el = document.elementFromPoint(x, y), b = el ? el.closest('[data-act]') : null;
+  if (b && mode !== 'ui' && !b.closest('#hud,#dock')) return null;
+  return b;
+}
+function setHover(el) { if (el === hoverEl) return; hoverEl && hoverEl.classList.remove('hover'); hoverEl = el; el && el.classList.add('hover'); }
+function pinchStart(size) {
+  pinching = true;
+  const t = hoverEl || pick(cur.x, cur.y);
+  if (t) { run(t); return; }
+  if (mode === 'draw') {
+    const p = panelAt(cur.x, cur.y), loc = p && onPanel(p, cur.x, cur.y);
+    stroke = loc ? {c: penColor, panel: p, pts: [loc]} : {c: penColor, pts: [penPoint(cur.x, cur.y, size)]};
+    stroke.line = penLine; strokes.push(stroke); return;
+  }
+  const o = objAt(cur.x, cur.y);
+  if (o) { startDrag('obj', o, cur.x, cur.y); return; }
+  const p = panelAt(cur.x, cur.y);
+  if (p) pend = {o: p, x: cur.x, y: cur.y, t: performance.now()};
+}
+function pinchEnd() { pinching = false; pend = null; stroke = null; endDrag(); }
+
+function handle(dt) {
+  hx.clearRect(0, 0, W, H);
+  if (handsPaused || !res || !res.landmarks?.length) {
+    if (pinching) pinchEnd(); cur.on = false; palmT = 0; dwellT = 0; setHover(null); sides = '';
+    if (ringOn) { ringKeep -= dt; if (ringKeep <= 0) hideRing(); }
+    return [];
+  }
+  const hd = res.handednesses || res.handedness || [];
+  const hands = res.landmarks.map((lm, i) => {
+    const P = lm.map(toScr), n = hd[i]?.[0]?.categoryName;
+    P.side = n ? (((n === 'Left') !== swapLR) ? 'L' : 'R') : '?'; return P;
+  }).filter(h => h.side === 'L' || h.side === '?');
+  if (!hands.length) {
+    if (pinching) pinchEnd(); cur.on = false; palmT = 0; dwellT = 0; setHover(null); sides = '';
+    if (ringOn) { ringKeep -= dt; if (ringKeep <= 0) hideRing(); }
+    return [];
+  }
+  sides = 'L';
+  if (showSkel) {
+    hx.strokeStyle = 'rgba(255,255,255,.78)'; hx.lineWidth = 1.6;
+    for (const P of hands) {
+      hx.beginPath(); for (const [a, b] of BONES) { hx.moveTo(...P[a]); hx.lineTo(...P[b]); } hx.stroke();
+    }
+  }
+  const P = hands[0], size = dist(P[0], P[9]) || 1, pd = dist(P[4], P[8]) / size;
+  const ext = (t, p) => dist(P[0], P[t]) > dist(P[0], P[p]) * 1.12;
+  const pointing = ext(8, 6) && !ext(12, 10) && !ext(16, 14) && pd > .42;
+  const tx = pointing ? P[8][0] : (P[4][0] + P[8][0]) / 2, ty = pointing ? P[8][1] : (P[4][1] + P[8][1]) / 2;
+  if (!cur.on) { cur.x = tx; cur.y = ty; cur.on = true; }
+  cur.x += (tx - cur.x) * .5; cur.y += (ty - cur.y) * .5;
+
+  if (!pinching && pd < .33) pinchStart(size);
+  else if (pinching && pd > .5) pinchEnd();
+  if (pend && !drag && (dist([cur.x, cur.y], [pend.x, pend.y]) > 18 || performance.now() - pend.t > 240)) startDrag('panel', pend.o, pend.x, pend.y);
+  if (pinching && stroke) {
+    const np = stroke.panel ? onPanel(stroke.panel, cur.x, cur.y) : penPoint(cur.x, cur.y, size);
+    if (np) { if (stroke.line) stroke.pts[1] = np; else stroke.pts.push(np); }
+  }
+  if (drag && pinching) dragTo(cur.x, cur.y);
+  if (!pinching) setHover(pick(cur.x, cur.y));
+
+  // Point-and-hold para activar dock lateral / botones
+  if (pointing && !pinching && hoverEl && hoverEl !== dwellDone) {
+    if (hoverEl === dwellEl) dwellT += dt; else { dwellEl = hoverEl; dwellT = 0; }
+    if (dwellT > 0.45) { run(hoverEl); dwellDone = hoverEl; dwellT = 0; }
+  } else { dwellT = 0; if (!hoverEl) dwellDone = null; }
+
+  // Palma abierta -> anillo rápido de apps
+  const isOpen = Q => dist(Q[4], Q[8]) / (dist(Q[0], Q[9]) || 1) > .6 && [[8,6],[12,10],[16,14],[20,18]].every(([t,p]) => dist(Q[0], Q[t]) > dist(Q[0], Q[p]) * 1.12);
+  if (isOpen(P) && !pinching) {
+    if (palmPos && dist(palmPos, P[9]) < size * .35) palmT += dt; else { palmT = 0; palmPos = P[9]; }
+    if (!ringOn && palmT > .5) showRing(P[9][0], P[9][1] - size * .25);
+    if (ringOn) { ringAt(P[9][0], P[9][1] - size * .25); ringKeep = 2.5; }
+  } else {
+    palmT = 0; palmPos = null;
+    if (ringOn) { ringKeep -= dt; if (ringKeep <= 0) hideRing(); }
+  }
+
+  hx.beginPath(); hx.arc(cur.x, cur.y, pinching ? 8 : 12, 0, 7);
+  hx.lineWidth = 3; hx.strokeStyle = hoverEl || pinching ? '#5ee0ff' : '#fff'; hx.stroke();
+  return hands.map(h => h[8]);
+}
+
+/* ---------- Main loop a 60–120 FPS nativos ---------- */
+let prev = performance.now(), frames = 0, fpsT = performance.now(), touchTip = null;
+addEventListener('pointerdown', e => { if (mode === 'game') touchTip = [e.clientX, e.clientY]; });
+addEventListener('pointermove', e => { if (touchTip) touchTip = [e.clientX, e.clientY]; });
+addEventListener('pointerup', () => { touchTip = null; });
+
+function loop(now) {
+  const dt = Math.min(.08, (now - prev) / 1000); prev = now;
+  frames++;
+  updCam();
+  track(now);
+  const tips = handle(dt);
+  if (touchTip) tips.push(touchTip);
+  updGame(dt, tips);
+  for (const o of objects) if (o.userData.spin) o.rotation.y += dt * .45;
+  if (world === 'space') drawEnv();
+  if (strokes.length || parts.length) drawFx(dt);
+  if (objects.length || balloons.length) gl.render(glScene, camera);
+  if (!flatO) css.render(scene, camera);
+
+  if (now - fpsT >= 1000) {
+    window._lastFps = frames; frames = 0; fpsT = now;
+    $('#dot').classList.toggle('ok', tips.length > 0);
+    window._lastHTxt = handsPaused ? 'Manos OFF' : (sides ? 'Mano IZQ' : 'Mostrá mano izq');
+    $('#chipT').textContent = `${window._lastHTxt} · ${window._lastFps} FPS · ${perfMode.toUpperCase()}`;
+  }
+  if (vrMode) drawVrEyes(window._lastFps || 0, window._lastHTxt || 'VR BOX');
+  requestAnimationFrame(loop);
+}
+
+/* ---------- Inicio ---------- */
+async function startCamera(withCam = true) {
+  const st = t => { $('#st').textContent = t; };
+  try {
+    if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function')
+      motionOK = (await DeviceOrientationEvent.requestPermission()) === 'granted';
+    else motionOK = 'DeviceOrientationEvent' in window;
+  } catch { motionOK = false; }
+
+  if (withCam) {
+    try {
+      st('Abriendo cámara…');
+      const s = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {facingMode: {ideal: 'environment'}, width: {ideal: 640}, height: {ideal: 480}, frameRate: {ideal: 60, max: 120}}
+      });
+      cam.srcObject = s; await cam.play();
+      if (vrMode) { camL.srcObject = s; camR.srcObject = s; camL.play().catch(() => {}); camR.play().catch(() => {}); }
+    } catch {
+      st('Cámara bloqueada o sin HTTPS. Entrá en modo Espacio o revisá permisos.');
+      return;
+    }
+    st('Cargando seguimiento de manos…');
+    try { await loadHands(st); } catch { toast('Manos no disponibles · usá el dedo'); }
+  } else {
+    setWorld('space');
+  }
+
+  $('#startBanner').hidden = true;
+  layout();
+  loadWeather(); setInterval(loadWeather, 15 * 60 * 1000);
+  requestAnimationFrame(loop);
+  toast('Listo · Mostrá la mano al costado para Iniciar o Cast');
+}
+$('#go').addEventListener('click', () => startCamera(true));
+$('#goNoCam').addEventListener('click', () => startCamera(false));
+
+// Auto-arranque dentro del APK nativo si existe el puente Android
+if (navigator.userAgent.includes('SKVisionAPK')) {
+  setTimeout(() => startCamera(true), 250);
+}
+}
+</script>
+</body>
+</html>
