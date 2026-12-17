@@ -104,7 +104,7 @@ public class MainActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
-                runOnUiThread(() -> request.grant(request.getResources()));
+                runOnUiThread(new Runnable() { public void run() { request.grant(request.getResources()); } });
             }
 
             @Override
